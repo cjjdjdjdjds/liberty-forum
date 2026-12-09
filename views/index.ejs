@@ -1,0 +1,99 @@
+<%- include('partials/header') %>
+
+<section class="hero">
+  <div class="hero-text">
+    <h1><%= siteName %></h1>
+    <p><%= siteTagline %>. Общайтесь, подавайте заявки, обсуждайте обновления и следите за жизнью штата.</p>
+    <div class="hero-actions">
+      <% if (me) { %>
+        <% if (can('topic.create')) { %><a class="btn btn-primary" href="/new-topic">＋ Создать тему</a><% } %>
+        <a class="btn btn-ghost" href="/members">Участники</a>
+      <% } else { %>
+        <a class="btn btn-primary" href="/register">Присоединиться</a>
+        <a class="btn btn-ghost" href="/login">Войти</a>
+      <% } %>
+    </div>
+  </div>
+  <div class="hero-stats">
+    <div><strong><%= stats.users %></strong><span>участников</span></div>
+    <div><strong><%= stats.topics %></strong><span>тем</span></div>
+    <div><strong><%= stats.posts %></strong><span>сообщений</span></div>
+    <div><strong><%= stats.online %></strong><span>онлайн</span></div>
+  </div>
+</section>
+
+<% if (categories.length) { %>
+
+<div class="section-head">
+  <h2>Разделы форума</h2>
+  <% if (me && can('category.create')) { %><a href="/admin/categories" class="muted small">управлять →</a><% } %>
+</div>
+
+<% categories.forEach(cat => { %>
+  <div class="cat-block" style="--cat:<%= cat.color %>">
+    <div class="cat-head">
+      <a class="cat-title" href="/c/<%= cat.slug %>"><span class="cat-icon"><%= cat.icon || '💬' %></span><%= cat.name %></a>
+      <p><%= cat.description %></p>
+      <div class="cat-meta"><%= cat.topicsCount %> тем · <%= cat.postsCount %> ответов</div>
+    </div>
+    <div class="cat-topics">
+      <% if (!cat.topicsPreview.length) { %>
+        <div class="empty small">Пока нет тем — станьте первым!</div>
+      <% } %>
+      <% cat.topicsPreview.forEach(t => { %>
+        <a class="mini-topic" href="/t/<%= t.id %>-<%= t.slug %>">
+          <div class="mini-line">
+            <% if (t.prefix_name) { %>
+              <span class="prefix" style="background:<%= t.prefix_color %>;color:<%= t.prefix_text %>"><%= t.prefix_name %></span>
+            <% } %>
+            <% if (t.is_pinned) { %><span class="pin">📌</span><% } %>
+            <span class="mini-title"><%= t.title %></span>
+          </div>
+          <div class="mini-sub">
+            <span class="role-dot" style="background:<%= t.role_color || '#8b95a5' %>"></span>
+            <%= t.username %> · <%= formatDate(t.last_reply_at || t.created_at) %>
+          </div>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+<% }) %>
+
+<div class="two-col">
+  <div class="panel">
+    <h3>Последние темы</h3>
+    <% if (!recent.length) { %><div class="empty">Пока нет тем</div><% } %>
+    <div class="recent-list">
+      <% recent.forEach(t => { %>
+        <a class="recent-item" href="/t/<%= t.id %>-<%= t.slug %>">
+          <span class="recent-dot" style="background:<%= t.cat_color %>"></span>
+          <span class="recent-body">
+            <span class="recent-title">
+              <% if (t.prefix_name) { %><span class="prefix" style="background:<%= t.prefix_color %>"><%= t.prefix_name %></span><% } %>
+              <%= t.title %>
+            </span>
+            <span class="muted small"><%= t.cat_name %> · <%= t.author %> · <%= formatDate(t.last_reply_at || t.created_at) %></span>
+          </span>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3>Новые участники</h3>
+    <div class="user-grid">
+      <% latestUsers.forEach(u => { %>
+        <a class="user-card" href="/u/<%= encodeURIComponent(u.username) %>">
+          <span class="avatar" style="background:<%= u.avatar_color || colorFromUsername(u.username) %>"><%= initials(u.username) %></span>
+          <span><%= u.username %></span>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+</div>
+
+<% } else { %>
+  <div class="empty">Разделы ещё не созданы. <a href="/admin/categories">Создать первый раздел →</a></div>
+<% } %>
+
+<%- include('partials/footer') %>

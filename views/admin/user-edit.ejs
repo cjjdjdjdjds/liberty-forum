@@ -1,0 +1,150 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<div class="breadcrumbs"><a href="/admin">Админка</a> <span>/</span> <a href="/admin/users">Пользователи</a> <span>/</span> <span><%= user.username %></span></div>
+
+<section class="profile-banner small" style="--c:<%= user.role_color || '#3b82f6' %>">
+  <div class="profile-avatar" style="background:<%= user.avatar_color || colorFromUsername(user.username) %>"><%= initials(user.username) %></div>
+  <div class="profile-info">
+    <h1><%= user.username %> <% if (user.is_superadmin) { %><span class="tag tag-red">владелец</span><% } %></h1>
+    <div class="muted"><%= user.role_name || 'Без роли' %> · ID <%= user.id %> · <%= user.posts_count %> сообщений · репутация <%= user.reputation %></div>
+    <% if (isBannedNow) { %><div class="flash flash-error">🚫 Забанен: <%= user.ban_reason %> до <%= user.ban_until ? formatFullDate(user.ban_until) : 'навсегда' %></div><% } %>
+    <% if (user.is_muted) { %><div class="flash flash-warn">🔇 Мут до <%= formatFullDate(user.mute_until) %> — <%= user.mute_reason %></div><% } %>
+  </div>
+  <div class="profile-actions">
+    <a class="btn btn-ghost btn-sm" href="/u/<%= encodeURIComponent(user.username) %>">Профиль</a>
+  </div>
+</section>
+
+<div class="two-col">
+  <div class="panel">
+    <h3>Роли и профиль</h3>
+    <form method="post" action="/admin/users/<%= user.id %>" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="field">
+        <span>Основная роль</span>
+        <select name="role_id" <%= can('user.rank') ? '' : 'disabled' %>>
+          <% roles.forEach(r => { %>
+            <option value="<%= r.id %>" <%= r.id === user.role_id ? 'selected' : '' %>><%= r.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <div class="field">
+        <span>Дополнительные роли</span>
+        <div class="check-grid">
+          <% roles.forEach(r => { %>
+            <label class="check">
+              <input type="checkbox" name="secondary_roles" value="<%= r.id %>" <%= secondary.includes(r.id) ? 'checked' : '' %> <%= can('user.rank') ? '' : 'disabled' %>>
+              <span style="color:<%= r.color %>"><%= r.name %></span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+      <label class="field"><span>О себе</span><textarea name="bio" rows="3"><%= user.bio || '' %></textarea></label>
+      <label class="field"><span>Подпись</span><textarea name="signature" rows="2"><%= user.signature || '' %></textarea></label>
+      <% if (me.is_superadmin) { %>
+        <label class="check">
+          <input type="checkbox" name="is_superadmin" value="1" <%= user.is_superadmin ? 'checked' : '' %>>
+          <span>Полные права владельца (обход всех ограничений)</span>
+        </label>
+      <% } %>
+      <button class="btn btn-primary">Сохранить</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Модерация</h3>
+    <% if (can('moderation.ban') && !isBannedNow) { %>
+      <form method="post" action="/admin/users/<%= user.id %>/ban" class="form inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field"><span>Причина бана</span><input type="text" name="reason" placeholder="Нарушение правил" required></label>
+        <label class="field"><span>Срок (дней, 0 = навсегда)</span><input type="number" name="days" value="0" min="0"></label>
+        <button class="btn btn-danger">🚫 Забанить</button>
+      </form>
+    <% } %>
+    <% if (can('moderation.unban') && isBannedNow) { %>
+      <form method="post" action="/admin/users/<%= user.id %>/unban" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-primary">Разбанить</button>
+      </form>
+    <% } %>
+
+    <% if (can('moderation.mute')) { %>
+      <hr>
+      <% if (user.is_muted) { %>
+        <form method="post" action="/admin/users/<%= user.id %>/mute" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="unmute" value="1">
+          <button class="btn btn-ghost">Снять мут</button>
+        </form>
+      <% } else { %>
+        <form method="post" action="/admin/users/<%= user.id %>/mute" class="form inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field"><span>Мут (часов)</span><input type="number" name="hours" value="24" min="1"></label>
+          <label class="field"><span>Причина</span><input type="text" name="reason" placeholder="Спам"></label>
+          <button class="btn btn-ghost">🔇 Замутить</button>
+        </form>
+      <% } %>
+    <% } %>
+
+    <% if (can('moderation.warn')) { %>
+      <hr>
+      <form method="post" action="/admin/users/<%= user.id %>/warn" class="form inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field"><span>Предупреждение</span><input type="text" name="reason" placeholder="Причина" required></label>
+        <label class="field"><span>Баллы</span><input type="number" name="points" value="1" min="1" max="10"></label>
+        <button class="btn btn-ghost">⚠️ Выдать</button>
+      </form>
+    <% } %>
+
+    <% if (can('user.password')) { %>
+      <hr>
+      <form method="post" action="/admin/users/<%= user.id %>/password" class="form inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field"><span>Сбросить пароль</span><input type="text" name="password" placeholder="новый пароль" minlength="6" required></label>
+        <button class="btn btn-ghost">Сменить пароль</button>
+      </form>
+    <% } %>
+  </div>
+</div>
+
+<div class="two-col">
+  <% if (can('moderation.notes')) { %>
+    <div class="panel">
+      <h3>📝 Заметки</h3>
+      <form method="post" action="/admin/users/<%= user.id %>/note" class="form inline-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="text" name="text" placeholder="Новая заметка о пользователе" required>
+        <button class="btn btn-sm btn-ghost">Добавить</button>
+      </form>
+      <% notes.forEach(n => { %>
+        <div class="note-row"><div><%= n.text %></div><div class="muted tiny"><%= n.author || '—' %> · <%= formatFullDate(n.created_at) %></div></div>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <div class="panel">
+    <h3>История</h3>
+    <% if (warnings.length) { %>
+      <div class="muted small">Предупреждения:</div>
+      <% warnings.forEach(w => { %><div class="note-row"><div>⚠️ <%= w.reason %></div><div class="muted tiny"><%= w.mod || '—' %> · <%= formatFullDate(w.created_at) %></div></div><% }) %>
+    <% } %>
+    <% bans.forEach(b => { %><div class="note-row"><div>🚫 <%= b.reason || 'бан' %></div><div class="muted tiny"><%= b.mod || '—' %> · <%= formatFullDate(b.created_at) %> · <%= b.until ? 'до ' + formatFullDate(b.until) : 'навсегда' %></div></div><% }) %>
+    <% if (sessions.length) { %>
+      <div class="muted small" style="margin-top:8px">Сессии:</div>
+      <% sessions.forEach(s => { %><div class="note-row"><div class="tiny muted"><%= s.ip %> — <%= s.user_agent %></div><div class="muted tiny"><%= formatFullDate(s.created_at) %></div></div><% }) %>
+    <% } %>
+  </div>
+</div>
+
+<% if (can('user.delete') && !user.is_superadmin && user.id !== me.id) { %>
+  <div class="panel danger-zone">
+    <h3>Опасная зона</h3>
+    <form method="post" action="/admin/users/<%= user.id %>/delete" class="inline" data-confirm="УДАЛИТЬ пользователя навсегда?">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-danger">Удалить пользователя</button>
+    </form>
+  </div>
+<% } %>
+
+<%- include('../partials/footer') %>

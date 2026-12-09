@@ -1,0 +1,45 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Префиксы тем</h2>
+<p class="muted small">Префикс — цветная метка перед заголовком темы. Цвета можно менять.</p>
+
+<div class="panel">
+  <h3>＋ Новый префикс</h3>
+  <form method="post" action="/admin/prefixes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="form-row four">
+      <label class="field"><span>Название</span><input type="text" name="name" required maxlength="24" placeholder="Важно"></label>
+      <label class="field"><span>Цвет фона</span><input type="color" name="color" value="#3b82f6"></label>
+      <label class="field"><span>Цвет текста</span><input type="color" name="text_color" value="#ffffff"></label>
+      <label class="field"><span>Группа</span><input type="text" name="group_name" value="Основное" maxlength="24"></label>
+    </div>
+    <button class="btn btn-primary">Добавить префикс</button>
+  </form>
+</div>
+
+<div class="prefix-admin-grid">
+  <% prefixes.forEach(p => { %>
+    <div class="panel prefix-admin">
+      <span class="prefix" style="background:<%= p.color %>;color:<%= p.text_color %>"><%= p.name %></span>
+      <form method="post" action="/admin/prefixes/<%= p.id %>" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="form-row two">
+          <label class="field"><span>Название</span><input type="text" name="name" value="<%= p.name %>" maxlength="24"></label>
+          <label class="field"><span>Группа</span><input type="text" name="group_name" value="<%= p.group_name %>" maxlength="24"></label>
+        </div>
+        <div class="form-row two">
+          <label class="field"><span>Фон</span><input type="color" name="color" value="<%= p.color %>"></label>
+          <label class="field"><span>Текст</span><input type="color" name="text_color" value="<%= p.text_color %>"></label>
+        </div>
+        <button class="btn btn-sm btn-primary">Сохранить</button>
+      </form>
+      <form method="post" action="/admin/prefixes/<%= p.id %>/delete" class="inline" data-confirm="Удалить префикс?">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-sm btn-danger">Удалить</button>
+      </form>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,19 @@
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div>
+      <strong><%= siteName %></strong> · <%= siteTagline %>
+      <div class="muted small">Работает на <a href="https://turso.tech" target="_blank" rel="noopener">Turso</a> · libSQL</div>
+    </div>
+    <div class="footer-links">
+      <a href="/">Форум</a>
+      <a href="/members">Участники</a>
+      <% if (me) { %><a href="/settings">Настройки</a><% } else { %><a href="/login">Вход</a><% } %>
+    </div>
+  </div>
+</footer>
+<script src="/js/app.js"></script>
+</body>
+</html>

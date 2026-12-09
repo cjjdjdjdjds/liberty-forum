@@ -1,0 +1,32 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs"><a href="/">Форум</a> <span>/</span> <span>Участники</span></div>
+<div class="list-tools">
+  <h2 class="page-title">Участники <span class="muted small">(<%= total %>)</span></h2>
+  <form method="get" action="/members" class="inline search-inline">
+    <input type="search" name="q" value="<%= q %>" placeholder="Поиск участника…">
+    <button class="btn btn-sm btn-ghost">Найти</button>
+  </form>
+</div>
+
+<div class="members-grid">
+  <% users.forEach(u => { %>
+    <a class="member-card" href="/u/<%= encodeURIComponent(u.username) %>">
+      <span class="avatar lg" style="background:<%= u.avatar_color || colorFromUsername(u.username) %>"><%= initials(u.username) %></span>
+      <span class="member-name" style="color:<%= u.role_color || 'inherit' %>"><%= u.username %></span>
+      <span class="muted tiny"><%= u.role_name || 'Без роли' %></span>
+      <span class="muted tiny"><%= u.posts_count %> сообщений</span>
+      <% if (u.is_banned) { %><span class="tag-bad">бан</span><% } %>
+    </a>
+  <% }) %>
+</div>
+
+<% if (pages > 1) { %>
+  <div class="pagination">
+    <% for (let i = 1; i <= pages; i++) { %>
+      <a href="?q=<%= encodeURIComponent(q) %>&page=<%= i %>" class="<%= i === page ? 'active' : '' %>"><%= i %></a>
+    <% } %>
+  </div>
+<% } %>
+
+<%- include('partials/footer') %>

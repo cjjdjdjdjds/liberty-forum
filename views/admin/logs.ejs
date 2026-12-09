@@ -1,0 +1,23 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Журнал действий</h2>
+<div class="panel table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>Дата</th><th>Кто</th><th>Действие</th><th>Детали</th><th>IP</th></tr></thead>
+    <tbody>
+      <% logs.forEach(l => { %>
+        <tr>
+          <td class="muted"><%= l.id %></td>
+          <td class="muted small"><%= formatFullDate(l.created_at) %></td>
+          <td><% if (l.actor) { %><a href="/u/<%= encodeURIComponent(l.actor) %>"><%= l.actor %></a><% } else { %>—<% } %></td>
+          <td><span class="log-action"><%= l.action %></span></td>
+          <td class="small"><%= l.details %></td>
+          <td class="muted tiny"><%= l.ip %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('../partials/footer') %>

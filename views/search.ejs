@@ -1,0 +1,44 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs"><a href="/">Форум</a> <span>/</span> <span>Поиск</span></div>
+<div class="panel">
+  <form method="get" action="/search" class="search-big">
+    <input type="search" name="q" value="<%= q %>" placeholder="Что ищем?" autofocus>
+    <button class="btn btn-primary">Искать</button>
+  </form>
+</div>
+
+<% if (q.length >= 2) { %>
+  <h3 class="section-head">Темы <span class="muted small">(<%= topics.length %>)</span></h3>
+  <div class="topic-list">
+    <% if (!topics.length) { %><div class="empty small">Ничего не найдено</div><% } %>
+    <% topics.forEach(t => { %>
+      <a class="topic-row" href="/t/<%= t.id %>-<%= t.slug %>">
+        <span class="recent-dot" style="background:<%= t.cat_color %>"></span>
+        <span class="topic-main">
+          <span class="topic-title">
+            <% if (t.prefix_name) { %><span class="prefix" style="background:<%= t.prefix_color %>"><%= t.prefix_name %></span><% } %>
+            <%= t.title %>
+          </span>
+          <span class="topic-sub"><%= t.cat_name %> · <%= t.author %> · <%= formatDate(t.created_at) %></span>
+        </span>
+      </a>
+    <% }) %>
+  </div>
+
+  <h3 class="section-head">Сообщения <span class="muted small">(<%= posts.length %>)</span></h3>
+  <div class="panel">
+    <% if (!posts.length) { %><div class="empty small">Сообщений не найдено</div><% } %>
+    <% posts.forEach(p => { %>
+      <a class="recent-item" href="/t/<%= p.topic_id %>-<%= p.topic_slug %>">
+        <span class="recent-dot"></span>
+        <span class="recent-body">
+          <span class="recent-title"><%= p.topic_title %></span>
+          <span class="muted small"><%= excerpt(p.body, 160) %> · <%= p.username %> · <%= formatDate(p.created_at) %></span>
+        </span>
+      </a>
+    <% }) %>
+  </div>
+<% } %>
+
+<%- include('partials/footer') %>

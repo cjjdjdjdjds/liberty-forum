@@ -1,0 +1,76 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs">
+  <a href="/">Форум</a> <span>/</span> <span><%= cat.name %></span>
+</div>
+
+<section class="cat-banner" style="--cat:<%= cat.color %>">
+  <div class="cat-banner-icon"><%= cat.icon || '💬' %></div>
+  <div>
+    <h2><%= cat.name %></h2>
+    <p><%= cat.description %></p>
+  </div>
+  <div class="cat-banner-actions">
+    <% if (me && can('topic.create')) { %>
+      <a href="/new-topic?category=<%= cat.id %>" class="btn btn-primary">＋ Новая тема</a>
+    <% } %>
+  </div>
+</section>
+
+<div class="list-tools">
+  <div class="tabs">
+    <a href="?sort=active" class="<%= sort === 'active' ? 'active' : '' %>">Активные</a>
+    <a href="?sort=new" class="<%= sort === 'new' ? 'active' : '' %>">Новые</a>
+    <a href="?sort=views" class="<%= sort === 'views' ? 'active' : '' %>">Популярные</a>
+  </div>
+  <span class="muted small">Тем: <%= total %></span>
+</div>
+
+<div class="topic-list">
+  <% if (!topics.length) { %>
+    <div class="empty">
+      В этом разделе еще нет тем.
+      <% if (me && can('topic.create')) { %><a href="/new-topic?category=<%= cat.id %>">Создать первую →</a><% } %>
+    </div>
+  <% } %>
+  <% topics.forEach(t => { %>
+    <a class="topic-row <%= t.is_pinned ? 'pinned' : '' %> <%= t.is_featured ? 'featured' : '' %>" href="/t/<%= t.id %>-<%= t.slug %>">
+      <span class="avatar sq" style="background:<%= t.avatar_color || colorFromUsername(t.username) %>"><%= initials(t.username) %></span>
+      <span class="topic-main">
+        <span class="topic-title">
+          <% if (t.is_pinned) { %><span class="pin">📌</span><% } %>
+          <% if (t.is_featured) { %><span class="pin">⭐</span><% } %>
+          <% if (t.prefix_name) { %>
+            <span class="prefix" style="background:<%= t.prefix_color %>;color:<%= t.prefix_text %>"><%= t.prefix_name %></span>
+          <% } %>
+          <%= t.title %>
+          <% if (t.is_closed) { %><span class="lock">🔒</span><% } %>
+        </span>
+        <span class="topic-sub">
+          <span class="role-dot" style="background:<%= t.role_color || '#8b95a5' %>"></span>
+          <%= t.username %>
+          <span class="sep">·</span> <%= formatDate(t.created_at) %>
+          <% if (t.last_user) { %><span class="sep">·</span> последний: <%= t.last_user %><% } %>
+        </span>
+      </span>
+      <span class="topic-stats">
+        <span><%= t.replies_count %> отв.</span>
+        <span><%= t.views %> просм.</span>
+      </span>
+    </a>
+  <% }) %>
+</div>
+
+<% if (pages > 1) { %>
+  <div class="pagination">
+    <% for (let i = 1; i <= pages; i++) { %>
+      <% if (i === 1 || i === pages || Math.abs(i - page) <= 2) { %>
+        <a href="?sort=<%= sort %>&page=<%= i %>" class="<%= i === page ? 'active' : '' %>"><%= i %></a>
+      <% } else if (Math.abs(i - page) === 3) { %>
+        <span class="dots">…</span>
+      <% } %>
+    <% } %>
+  </div>
+<% } %>
+
+<%- include('partials/footer') %>

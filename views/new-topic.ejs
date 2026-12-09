@@ -1,0 +1,75 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs"><a href="/">Форум</a> <span>/</span> <span>Новая тема</span></div>
+
+<div class="panel form-panel">
+  <h2>Создать тему</h2>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+
+  <form action="/new-topic" method="post" class="form" id="topicForm">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <div class="form-row two">
+      <label class="field">
+        <span>Раздел</span>
+        <select name="category_id" required>
+          <option value="">— выберите раздел —</option>
+          <% categories.forEach(c => { %>
+            <option value="<%= c.id %>" <%= Number(selectedCategory) === c.id ? 'selected' : '' %>><%= c.icon %> <%= c.name %></option>
+          <% }) %>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Префикс <small class="muted">(цветная метка)</small></span>
+        <select name="prefix_id" id="prefixSelect">
+          <option value="">— без префикса —</option>
+          <% let lastGroup = null; prefixes.forEach(p => { %>
+            <% if (p.group_name && p.group_name !== lastGroup) { lastGroup = p.group_name; %>
+              <optgroup label="<%= p.group_name %>"></optgroup>
+            <% } %>
+            <option value="<%= p.id %>" data-color="<%= p.color %>" data-text="<%= p.text_color %>" <%= Number(values.prefix_id) === p.id ? 'selected' : '' %>><%= p.name %></option>
+          <% }) %>
+        </select>
+        <div class="prefix-palette" id="prefixPalette">
+          <% prefixes.forEach(p => { %>
+            <button type="button" class="palette-chip" data-prefix-id="<%= p.id %>"
+                    style="background:<%= p.color %>;color:<%= p.text_color %>"><%= p.name %></button>
+          <% }) %>
+        </div>
+      </label>
+    </div>
+
+    <label class="field">
+      <span>Заголовок темы</span>
+      <input type="text" name="title" maxlength="150" required placeholder="О чём тема?" value="<%= values.title || '' %>">
+    </label>
+
+    <label class="field">
+      <span>Сообщение</span>
+      <div class="editor-toolbar">
+        <button type="button" data-wrap="[b]" data-close="[/b]" title="Жирный"><b>B</b></button>
+        <button type="button" data-wrap="[i]" data-close="[/i]" title="Курсив"><i>I</i></button>
+        <button type="button" data-wrap="[u]" data-close="[/u]" title="Подчёркнутый"><u>U</u></button>
+        <button type="button" data-wrap="[s]" data-close="[/s]" title="Зачёркнутый"><s>S</s></button>
+        <button type="button" data-wrap="[code]" data-close="[/code]" title="Код">‹/›</button>
+        <button type="button" data-wrap="[quote]" data-close="[/quote]" title="Цитата">❝</button>
+        <button type="button" data-wrap="[color=#3b82f6]" data-close="[/color]" title="Цвет">🎨</button>
+        <button type="button" data-insert="
+- " title="Список">•</button>
+      </div>
+      <textarea name="body" rows="12" required placeholder="Текст сообщения. Поддерживается [b], [i], [u], [quote], [code], [color=#hex]…"><%= values.body || '' %></textarea>
+    </label>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Опубликовать</button>
+      <a class="btn btn-ghost" href="/">Отмена</a>
+    </div>
+  </form>
+</div>
+
+<script>
+  document.dispatchEvent(new Event('editor:init'));
+</script>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,27 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Настройки форума</h2>
+
+<form method="post" action="/admin/settings" class="panel form">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="field"><span>Название форума</span><input type="text" name="site_name" value="<%= settings.site_name || '' %>"></label>
+  <label class="field"><span>Подзаголовок</span><input type="text" name="site_tagline" value="<%= settings.site_tagline || '' %>"></label>
+  <label class="field"><span>Объявление вверху (пусто = скрыть)</span><textarea name="announcement" rows="3"><%= settings.announcement || '' %></textarea></label>
+  <label class="field"><span>Ссылка Discord</span><input type="url" name="discord" value="<%= settings.discord || '' %>" placeholder="https://discord.gg/…"></label>
+  <label class="check">
+    <input type="checkbox" name="registration_open" value="1" <%= settings.registration_open === '1' ? 'checked' : '' %>>
+    <span>Регистрация открыта</span>
+  </label>
+  <button class="btn btn-primary">Сохранить настройки</button>
+</form>
+
+<div class="panel">
+  <h3>Подключение к Turso</h3>
+  <p class="muted small">База данных настраивается в файле <code>.env</code>:</p>
+  <pre class="code-block">URL="libsql://your-db.turso.io"
+TOKEN="ваш-токен-доступа"</pre>
+  <p class="muted small">После замены заглушек перезапустите сервер — форум подключится к Turso.</p>
+</div>
+
+<%- include('../partials/footer') %>

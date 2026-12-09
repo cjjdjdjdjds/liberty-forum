@@ -1,0 +1,51 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<div class="list-tools">
+  <h2 class="page-title">Пользователи <span class="muted small">(<%= total %>)</span></h2>
+  <form method="get" action="/admin/users" class="inline search-inline">
+    <input type="search" name="q" value="<%= q %>" placeholder="Поиск…">
+    <button class="btn btn-sm btn-ghost">Найти</button>
+  </form>
+</div>
+
+<div class="panel table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>ID</th><th>Пользователь</th><th>Роль</th><th>Сообщений</th><th>Статус</th><th>Регистрация</th><th></th></tr>
+    </thead>
+    <tbody>
+      <% users.forEach(u => { %>
+        <tr>
+          <td class="muted"><%= u.id %></td>
+          <td>
+            <a class="row-user" href="/admin/users/<%= u.id %>">
+              <span class="avatar sm" style="background:<%= u.avatar_color || colorFromUsername(u.username) %>"><%= initials(u.username) %></span>
+              <span style="color:<%= u.role_color || 'inherit' %>"><%= u.username %></span>
+              <% if (u.is_superadmin) { %><span class="tag tag-red">владелец</span><% } %>
+            </a>
+          </td>
+          <td><%= u.role_name || '—' %></td>
+          <td><%= u.posts_count %></td>
+          <td>
+            <% if (u.is_banned) { %><span class="tag tag-red">бан</span><% } %>
+            <% if (u.is_muted) { %><span class="tag tag-orange">мут</span><% } %>
+            <% if (!u.is_banned && !u.is_muted) { %><span class="tag tag-green">активен</span><% } %>
+          </td>
+          <td class="muted small"><%= formatDate(u.created_at) %></td>
+          <td><a class="btn btn-sm btn-ghost" href="/admin/users/<%= u.id %>">Управление</a></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<% if (pages > 1) { %>
+  <div class="pagination">
+    <% for (let i = 1; i <= pages; i++) { %>
+      <a href="?q=<%= encodeURIComponent(q) %>&page=<%= i %>" class="<%= i === page ? 'active' : '' %>"><%= i %></a>
+    <% } %>
+  </div>
+<% } %>
+
+<%- include('../partials/footer') %>
