@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config, isPlaceholder } from './src/config.js';
-import { dbMode, get, all, ready, run } from './src/db.js';
+import { dbMode, get, all, ready, run, activeUrl } from './src/db.js';
 import { loadUser, cleanupExpiredSessions, clearSessionCookie } from './src/auth.js';
 import {
   formatDate,
@@ -151,6 +151,9 @@ app.use(async (req, res, next) => {
     res.locals.navCategories = cats;
     res.locals.navTree = buildCategoryTree(cats);
     res.locals.registrationOpen = (settings.registration_open || '1') === '1';
+    const localNow = String(activeUrl).startsWith('file:');
+    res.locals.dbFallback = Boolean(localNow && String(config.url).startsWith('libsql'));
+    res.locals.dbLocal = localNow;
     res.locals.announcement = settings.announcement || '';
     if (req.currentUser) {
       const n = await get(
@@ -165,7 +168,21 @@ app.use(async (req, res, next) => {
   }
 });
 
-app.get('/health', (req, res) => res.json({ ok: true, db: dbMode }));
+app.get('/health', async (req, res) => {
+  try {
+    const { activeUrl } = await import('./src/db.js');
+    const local = String(activeUrl).startsWith('file:');
+    res.json({
+      ok: true,
+      db: local ? 'local-file' : 'turso',
+      // настройки Turso есть, но фактически используется локальный файл => облако недоступно
+      fallback: local && String(config.url).startsWith('libsql'),
+      user: req.currentUser ? req.currentUser.username : null,
+    });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
 
 app.use(authRoutes);
 app.use(forumRoutes);

@@ -35,6 +35,18 @@
   </div>
 </div>
 
+<div class="panel <%= storage.local ? 'danger-zone' : '' %>">
+  <h3>🗄 Хранилище данных</h3>
+  <% if (storage.turso) { %>
+    <p class="small">Данные сохраняются в <b>Turso (облако)</b> — переживают перезапуски и пересоздание окружения.</p>
+  <% } else { %>
+    <p class="small">Данные сохраняются в <b>локальном файле</b> <code>data/forum.db</code>.</p>
+    <p class="small muted">Учтите: локальный файл не попадает в git и может быть потерян при пересоздании окружения.
+      Для надёжного хранения впишите реальные <code>URL</code> и <code>TOKEN</code> Turso в <code>.env</code>.</p>
+  <% } %>
+  <p class="small muted">Источник: <%= storage.url %> · резервные копии: <code>data/backups/</code></p>
+</div>
+
 <div class="panel">
   <h3>Быстрые действия</h3>
   <div class="quick-actions">

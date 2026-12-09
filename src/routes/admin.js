@@ -59,7 +59,20 @@ router.get('/admin', async (req, res, next) => {
       `SELECT l.*, u.username actor FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id
        ORDER BY l.id DESC LIMIT 12`,
     );
-    res.render('admin/dashboard', { title: 'Админ-панель', stats, reports, logs });
+    const { activeUrl, dbMode: mode } = await import('../db.js');
+    const isLocal = String(activeUrl).startsWith('file:');
+    res.render('admin/dashboard', {
+      title: 'Админ-панель',
+      stats,
+      reports,
+      logs,
+      storage: {
+        local: isLocal,
+        turso: mode === 'turso',
+        configured: String(process.env.URL || '').startsWith('libsql'),
+        url: isLocal ? 'data/forum.db (локальный файл)' : String(activeUrl).replace(/\?.*$/, ''),
+      },
+    });
   } catch (err) {
     next(err);
   }

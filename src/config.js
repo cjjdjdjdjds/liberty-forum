@@ -32,12 +32,23 @@ export function isPlaceholder(value) {
 }
 
 export const tursoConfigured =
-  !isPlaceholder(process.env.URL) && !isPlaceholder(process.env.TOKEN) && String(process.env.URL).startsWith('libsql');
+  !isPlaceholder(process.env.URL) &&
+  !isPlaceholder(process.env.TOKEN) &&
+  String(process.env.URL).startsWith('libsql');
+
+/** Локальный файл базы — используется, если Turso не настроен или недоступен */
+export const localDbUrl = `file:${path.resolve('data', 'forum.db')}`;
+export function localDbPath() {
+  return path.resolve('data', 'forum.db');
+}
+export function ensureDataDir() {
+  fs.mkdirSync(path.resolve('data'), { recursive: true });
+}
 
 /**
- * Итоговый URL для подключения.
- * Пока в .env заглушки — работаем на локальном файле, чтобы форум сразу запускался.
- * Как только впишете реальные URL и TOKEN — автоматически переключится на Turso.
+ * Какую базу использовать:
+ * - реальные URL+TOKEN в .env  -> Turso (облако);
+ * - иначе, либо если Turso недоступен -> локальный файл data/forum.db.
  */
 export let resolvedUrl = config.url;
 export let usingFallback = false;
@@ -47,8 +58,15 @@ if (tursoConfigured) {
 } else if (String(config.url).startsWith('file:')) {
   resolvedUrl = config.url;
 } else {
-  const dir = path.resolve('data');
-  fs.mkdirSync(dir, { recursive: true });
-  resolvedUrl = `file:${path.join(dir, 'forum.db')}`;
+  ensureDataDir();
+  resolvedUrl = localDbUrl;
   usingFallback = true;
+}
+
+/** Переключиться на локальную базу (вызывается, если Turso не отвечает) */
+export function useLocalFallback(reason) {
+  ensureDataDir();
+  resolvedUrl = localDbUrl;
+  usingFallback = true;
+  config.fallbackReason = reason || 'Turso недоступен';
 }
