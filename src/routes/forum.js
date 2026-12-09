@@ -51,15 +51,9 @@ router.get('/', async (req, res, next) => {
     }
     const deepCounts = countsDeep(categories, ownCounts);
     const tree = buildCategoryTree(categories);
-    // на главной показываем корневые разделы; их подразделы — вложенным списком
-    const listFor = [];
-    const collect = (nodes, depth) => {
-      for (const n of nodes) {
-        listFor.push({ ...n, depth, label: `${'— '.repeat(depth)}${n.name}` });
-        collect(n.children, depth + 1);
-      }
-    };
-    collect(tree, 0);
+    // На главной — ТОЛЬКО разделы верхнего уровня. Подразделы видны внутри раздела,
+    // чтобы список не разрастался и не путал.
+    const listFor = tree;
 
     const catsOut = [];
     for (const cat of listFor) {
@@ -78,6 +72,9 @@ router.get('/', async (req, res, next) => {
       const deep = deepCounts.get(cat.id) || { topics: 0, posts: 0 };
       catsOut.push({
         ...cat,
+        // у корневых разделов детей показываем счётчиком, а не списком
+        childCount: (cat.children || []).length,
+        hasChildren: (cat.children || []).length > 0,
         topicsPreview: topics,
         topicsCount: deep.topics,
         postsCount: deep.posts,

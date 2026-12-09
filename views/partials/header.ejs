@@ -22,13 +22,9 @@
       </span>
     </a>
 
-    <form class="header-search" action="/search" method="get">
-      <input type="search" name="q" placeholder="Поиск по форуму…" value="<%= query.q || '' %>">
-      <button type="submit" aria-label="Искать">⌕</button>
-    </form>
-
     <nav class="header-nav">
       <a href="/" class="<%= path === '/' ? 'active' : '' %>">Форум</a>
+      <a href="/search" class="<%= path === '/search' ? 'active' : '' %>" title="Поиск">🔍 Поиск</a>
       <a href="/members" class="<%= path === '/members' ? 'active' : '' %>">Участники</a>
       <% if (me && can('admin.panel')) { %>
         <a href="/admin" class="nav-admin <%= path.startsWith('/admin') ? 'active' : '' %>">Админка</a>
@@ -54,50 +50,19 @@
   </div>
 </header>
 
-<div class="container main-grid">
+<div class="container main-grid <%= (me && myRoles.length) ? '' : 'no-sidebar' %>">
+  <% if (me && myRoles.length) { %>
   <aside class="sidebar">
     <div class="side-card">
-      <h4>Разделы</h4>
-      <ul class="side-list">
-        <li><a href="/"><span>🏠</span> Все разделы</a></li>
-        <% (function walkCat(nodes) { %>
-          <% nodes.forEach(c => { %>
-            <li class="side-lvl-<%= c.depth %>">
-              <a href="/c/<%= c.slug %>" style="padding-left:<%= 9 + c.depth * 12 %>px">
-                <span><%= c.icon || '💬' %></span> <%= c.name %>
-              </a>
-            </li>
-            <% walkCat(c.children) %>
-          <% }) %>
-        <% })(navTree) %>
-      </ul>
-    </div>
-
-    <% if (me && can('topic.create')) { %>
-      <a href="/new-topic" class="btn btn-primary btn-block">＋ Создать тему</a>
-    <% } %>
-
-    <div class="side-card">
-      <h4>Быстрые ссылки</h4>
-      <ul class="side-list">
-        <li><a href="/search?q="><span>🔎</span> Поиск тем</a></li>
-        <li><a href="/members"><span>👥</span> Участники</a></li>
-        <% if (me) { %><li><a href="/settings"><span>⚙️</span> Настройки</a></li><% } %>
-        <% if (me && can('admin.panel')) { %><li><a href="/admin"><span>🛡️</span> Админ-панель</a></li><% } %>
-      </ul>
-    </div>
-
-    <% if (me && myRoles.length) { %>
-      <div class="side-card">
-        <h4>Мои роли</h4>
-        <div class="role-chips">
-          <% myRoles.forEach(r => { %>
-            <span class="role-chip" style="--c:<%= r.color %>"><%= r.name %></span>
-          <% }) %>
-        </div>
+      <h4>Мои роли</h4>
+      <div class="role-chips">
+        <% myRoles.forEach(r => { %>
+          <span class="role-chip" style="--c:<%= r.color %>"><%= r.name %></span>
+        <% }) %>
       </div>
-    <% } %>
+    </div>
   </aside>
+  <% } %>
 
   <main class="content">
     <% if (announcement) { %>

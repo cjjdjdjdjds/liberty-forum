@@ -1,32 +1,12 @@
 <%- include('partials/header') %>
 
-<section class="hero">
-  <div class="hero-text">
-    <h1><%= siteName %></h1>
-    <p><%= siteTagline %>. Общайтесь, подавайте заявки, обсуждайте обновления и следите за жизнью штата.</p>
-    <div class="hero-actions">
-      <% if (me) { %>
-        <% if (can('topic.create')) { %><a class="btn btn-primary" href="/new-topic">＋ Создать тему</a><% } %>
-        <a class="btn btn-ghost" href="/members">Участники</a>
-      <% } else { %>
-        <a class="btn btn-primary" href="/register">Присоединиться</a>
-        <a class="btn btn-ghost" href="/login">Войти</a>
-      <% } %>
-    </div>
-  </div>
-  <div class="hero-stats">
-    <div><strong><%= stats.users %></strong><span>участников</span></div>
-    <div><strong><%= stats.topics %></strong><span>тем</span></div>
-    <div><strong><%= stats.posts %></strong><span>сообщений</span></div>
-    <div><strong><%= stats.online %></strong><span>онлайн</span></div>
-  </div>
-</section>
-
 <% if (categories.length) { %>
 
 <div class="section-head">
   <h2>Разделы форума</h2>
-  <% if (me && can('category.create')) { %><a href="/admin/categories" class="muted small">управлять →</a><% } %>
+  <div class="inline">
+    <% if (me && can('category.create')) { %><a href="/admin/categories" class="muted small">управлять →</a><% } %>
+  </div>
 </div>
 
 <% categories.forEach(cat => { %>
@@ -37,13 +17,20 @@
       </a>
       <p><%= cat.description %></p>
       <div class="cat-meta">
-        <%= cat.ownTopics %> тем<% if (cat.topicsCount > cat.ownTopics) { %> <span class="muted">(с подразделами <%= cat.topicsCount %>)</span><% } %>
+        <%= cat.ownTopics %> тем<% if (cat.topicsCount > cat.ownTopics) { %> <span class="muted">(всего с подразделами: <%= cat.topicsCount %>)</span><% } %>
         · <%= cat.postsCount %> ответов
+        <% if (cat.hasChildren) { %>· <span class="sub-count">📁 <%= cat.childCount %> подраздел<%= cat.childCount === 1 ? '' : cat.childCount < 5 ? 'а' : 'ов' %></span><% } %>
       </div>
     </div>
     <div class="cat-topics">
       <% if (!cat.topicsPreview.length) { %>
-        <div class="empty small">Пока нет тем<%= cat.depth === 0 ? ' — станьте первым!' : '' %></div>
+        <div class="empty small">
+          <% if (cat.hasChildren) { %>
+            Темы лежат в подразделах — откройте раздел.
+          <% } else { %>
+            Пока нет тем — станьте первым!
+          <% } %>
+        </div>
       <% } %>
       <% cat.topicsPreview.forEach(t => { %>
         <a class="mini-topic" href="/t/<%= t.id %>-<%= t.slug %>">
