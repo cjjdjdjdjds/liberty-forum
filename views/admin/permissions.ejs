@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Матрица прав</h2>
+<p class="muted small">Сравнение ролей по каждому праву. Редактирование — в разделе «Роли».</p>
+
+<div class="panel table-wrap">
+  <table class="table matrix">
+    <thead>
+      <tr>
+        <th>Право</th>
+        <% roles.forEach(r => { %><th style="color:<%= r.color %>"><%= r.name %></th><% }) %>
+      </tr>
+    </thead>
+    <tbody>
+      <% PERMISSIONS.forEach(p => { %>
+        <tr>
+          <td><%= p.label %> <div class="muted tiny"><%= p.key %></div></td>
+          <% roles.forEach(r => { %>
+            <td class="center"><%= r.perms.includes(p.key) ? '✅' : '—' %></td>
+          <% }) %>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('../partials/footer') %>

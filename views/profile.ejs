@@ -1,0 +1,100 @@
+<%- include('partials/header') %>
+
+<section class="profile-banner" style="--c:<%= profile.role_color || '#3b82f6' %>">
+  <div class="profile-avatar" style="background:<%= profile.avatar_color || colorFromUsername(profile.username) %>"><%= initials(profile.username) %></div>
+  <div class="profile-info">
+    <h1><%= profile.username %></h1>
+    <div class="role-chips">
+      <% userRoles.forEach(r => { %><span class="role-chip" style="--c:<%= r.color %>"><%= r.name %></span><% }) %>
+      <% if (profile.is_superadmin) { %><span class="role-chip" style="--c:#ef4444">Владелец</span><% } %>
+    </div>
+    <p class="muted"><%= profile.bio || 'Пользователь пока ничего не рассказал о себе.' %></p>
+    <div class="profile-stats">
+      <span><strong><%= profile.posts_count %></strong> сообщений</span>
+      <span><strong><%= profile.reputation %></strong> репутация</span>
+      <span><strong><%= profile.warnings %></strong> предупреждений</span>
+      <span>с <strong><%= formatDate(profile.created_at) %></strong></span>
+    </div>
+    <% if (profile.is_banned) { %><div class="flash flash-error">🚫 Забанен: <%= profile.ban_reason || 'нарушение правил' %></div><% } %>
+    <% if (profile.is_muted) { %><div class="flash flash-warn">🔇 В муте до <%= formatDate(profile.mute_until) %></div><% } %>
+  </div>
+  <div class="profile-actions">
+    <% if (me && me.id === profile.id) { %><a class="btn btn-ghost" href="/settings">Настройки</a><% } %>
+    <% if (canEdit && me && me.id !== profile.id) { %><a class="btn btn-ghost" href="/admin/users/<%= profile.id %>">Управление</a><% } %>
+    <% if (me && me.id !== profile.id) { %>
+      <details class="edit-box">
+        <summary class="btn btn-ghost btn-sm">🚩 Жалоба</summary>
+        <form method="post" action="/report" class="form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="target_type" value="user">
+          <input type="hidden" name="target_id" value="<%= profile.id %>">
+          <input type="hidden" name="back" value="/u/<%= encodeURIComponent(profile.username) %>">
+          <textarea name="reason" rows="3" placeholder="Причина жалобы" required></textarea>
+          <button class="btn btn-sm btn-primary">Отправить</button>
+        </form>
+      </details>
+    <% } %>
+  </div>
+</section>
+
+<% if (profile.signature) { %>
+  <div class="panel signature"><strong>Подпись:</strong> <%- renderBody(profile.signature) %></div>
+<% } %>
+
+<div class="two-col">
+  <div class="panel">
+    <h3>Последние темы</h3>
+    <% if (!topics.length) { %><div class="empty small">Тем нет</div><% } %>
+    <% topics.forEach(t => { %>
+      <a class="recent-item" href="/t/<%= t.id %>-<%= t.slug %>">
+        <span class="recent-dot" style="background:<%= t.cat_color %>"></span>
+        <span class="recent-body">
+          <span class="recent-title"><%= t.title %></span>
+          <span class="muted small"><%= t.cat_name %> · <%= formatDate(t.created_at) %> · <%= t.replies_count %> отв.</span>
+        </span>
+      </a>
+    <% }) %>
+  </div>
+  <div class="panel">
+    <h3>Последние сообщения</h3>
+    <% if (!posts.length) { %><div class="empty small">Сообщений нет</div><% } %>
+    <% posts.forEach(p => { %>
+      <a class="recent-item" href="/t/<%= p.topic_id %>-<%= p.topic_slug %>">
+        <span class="recent-dot"></span>
+        <span class="recent-body">
+          <span class="recent-title"><%= p.topic_title %></span>
+          <span class="muted small"><%= p.body %>… · <%= formatDate(p.created_at) %></span>
+        </span>
+      </a>
+    <% }) %>
+  </div>
+</div>
+
+<% if (notes.length || warns.length) { %>
+  <div class="two-col">
+    <% if (warns.length) { %>
+      <div class="panel">
+        <h3>⚠️ Предупреждения</h3>
+        <% warns.forEach(w => { %>
+          <div class="note-row">
+            <div><%= w.reason %></div>
+            <div class="muted tiny"><%= w.mod || '—' %> · <%= formatFullDate(w.created_at) %> · <%= w.points %> б.</div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+    <% if (notes.length) { %>
+      <div class="panel">
+        <h3>📝 Заметки модерации</h3>
+        <% notes.forEach(n => { %>
+          <div class="note-row">
+            <div><%= n.text %></div>
+            <div class="muted tiny"><%= n.author || '—' %> · <%= formatFullDate(n.created_at) %></div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+<% } %>
+
+<%- include('partials/footer') %>

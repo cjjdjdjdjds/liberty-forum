@@ -1,0 +1,24 @@
+<%- include('../partials/header') %>
+
+<div class="auth-wrap">
+  <div class="panel auth-card">
+    <h2>Вход на форум</h2>
+    <p class="muted">Рады видеть вас снова на <%= siteName %>.</p>
+    <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+    <form action="/login" method="post" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="field">
+        <span>Имя пользователя</span>
+        <input type="text" name="username" value="<%= username %>" autocomplete="username" required autofocus>
+      </label>
+      <label class="field">
+        <span>Пароль</span>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn btn-primary btn-block">Войти</button>
+    </form>
+    <p class="muted small center">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

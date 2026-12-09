@@ -1,0 +1,50 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Админ-панель</h2>
+
+<div class="admin-stats">
+  <div class="stat-card"><span class="stat-num"><%= stats.users %></span><span>участников</span></div>
+  <div class="stat-card"><span class="stat-num"><%= stats.topics %></span><span>тем</span></div>
+  <div class="stat-card"><span class="stat-num"><%= stats.posts %></span><span>сообщений</span></div>
+  <div class="stat-card"><span class="stat-num"><%= stats.bans %></span><span>активных банов</span></div>
+  <div class="stat-card"><span class="stat-num"><%= stats.reports %></span><span>жалоб</span></div>
+  <div class="stat-card"><span class="stat-num"><%= stats.roles %></span><span>ролей</span></div>
+</div>
+
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-head"><h3>🚩 Открытые жалобы</h3><a href="/admin/reports" class="muted small">все →</a></div>
+    <% if (!reports.length) { %><div class="empty small">Жалоб нет</div><% } %>
+    <% reports.forEach(r => { %>
+      <div class="note-row">
+        <div><strong><%= r.reporter || '—' %></strong> на <%= r.target_type %> #<%= r.target_id %>: <%= r.reason %></div>
+        <div class="muted tiny"><%= formatFullDate(r.created_at) %></div>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h3>📜 Последние действия</h3><a href="/admin/logs" class="muted small">все →</a></div>
+    <% logs.forEach(l => { %>
+      <div class="note-row">
+        <div><span class="log-action"><%= l.action %></span> — <%= l.details %></div>
+        <div class="muted tiny"><%= l.actor || '—' %> · <%= formatFullDate(l.created_at) %></div>
+      </div>
+    <% }) %>
+  </div>
+</div>
+
+<div class="panel">
+  <h3>Быстрые действия</h3>
+  <div class="quick-actions">
+    <% if (can('role.create')) { %><a class="btn btn-ghost" href="/admin/roles/new">＋ Роль</a><% } %>
+    <% if (can('category.create')) { %><a class="btn btn-ghost" href="/admin/categories">＋ Раздел</a><% } %>
+    <% if (can('prefix.manage')) { %><a class="btn btn-ghost" href="/admin/prefixes">＋ Префикс</a><% } %>
+    <% if (can('user.edit')) { %><a class="btn btn-ghost" href="/admin/users">👥 Пользователи</a><% } %>
+    <% if (can('forum.settings')) { %><a class="btn btn-ghost" href="/admin/settings">⚙️ Настройки</a><% } %>
+    <a class="btn btn-ghost" href="/new-topic">＋ Тема</a>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

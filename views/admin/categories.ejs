@@ -1,0 +1,51 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Разделы форума</h2>
+
+<% if (can('category.create')) { %>
+<div class="panel">
+  <h3>＋ Новый раздел</h3>
+  <form method="post" action="/admin/categories" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="form-row four">
+      <label class="field"><span>Название</span><input type="text" name="name" required placeholder="Новости"></label>
+      <label class="field"><span>Иконка</span><input type="text" name="icon" value="💬" maxlength="4"></label>
+      <label class="field"><span>Цвет</span><input type="color" name="color" value="#3b82f6"></label>
+      <label class="field"><span>Позиция</span><input type="number" name="position" value="10"></label>
+    </div>
+    <label class="field"><span>Описание</span><input type="text" name="description" placeholder="О чём раздел"></label>
+    <button class="btn btn-primary">Создать раздел</button>
+  </form>
+</div>
+<% } %>
+
+<div class="roles-list">
+  <% categories.forEach(c => { %>
+    <div class="panel cat-admin" style="--c:<%= c.color %>">
+      <form method="post" action="/admin/categories/<%= c.id %>" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="form-row four">
+          <label class="field"><span>Название</span><input type="text" name="name" value="<%= c.name %>"></label>
+          <label class="field"><span>Иконка</span><input type="text" name="icon" value="<%= c.icon %>" maxlength="4"></label>
+          <label class="field"><span>Цвет</span><input type="color" name="color" value="<%= c.color %>"></label>
+          <label class="field"><span>Позиция</span><input type="number" name="position" value="<%= c.position %>"></label>
+        </div>
+        <label class="field"><span>Описание</span><input type="text" name="description" value="<%= c.description %>"></label>
+        <div class="inline">
+          <button class="btn btn-sm btn-primary">Сохранить</button>
+          <a class="muted small" href="/c/<%= c.slug %>">открыть раздел →</a>
+          <span class="muted small">тем: <%= c.topics %> · slug: <%= c.slug %></span>
+        </div>
+      </form>
+      <% if (can('category.delete')) { %>
+        <form method="post" action="/admin/categories/<%= c.id %>/delete" class="inline" data-confirm="Удалить раздел «<%= c.name %>»?">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-sm btn-danger">Удалить</button>
+        </form>
+      <% } %>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('../partials/footer') %>

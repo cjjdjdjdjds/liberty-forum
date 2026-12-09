@@ -1,0 +1,45 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<div class="list-tools">
+  <h2 class="page-title">Роли и права</h2>
+  <div class="inline">
+    <a class="btn btn-ghost btn-sm" href="/admin/permissions">Матрица прав</a>
+    <% if (can('role.create')) { %><a class="btn btn-primary btn-sm" href="/admin/roles/new">＋ Новая роль</a><% } %>
+  </div>
+</div>
+
+<div class="roles-list">
+  <% roles.forEach(r => { %>
+    <div class="role-row" style="--c:<%= r.color %>">
+      <div class="role-main">
+        <span class="role-badge" style="background:<%= r.color %>"><%= r.icon || '🛡️' %></span>
+        <div>
+          <div class="role-name"><%= r.name %>
+            <% if (r.is_system) { %><span class="tag">системная</span><% } %>
+            <% if (r.is_staff) { %><span class="tag tag-blue">персонал</span><% } %>
+          </div>
+          <div class="muted small"><%= r.description || '—' %></div>
+        </div>
+      </div>
+      <div class="role-meta">
+        <span class="muted small">приоритет: <%= r.priority %></span>
+        <span class="muted small">прав: <%= r.perms.length %></span>
+        <span class="muted small">участников: <%= countMap[r.id] || 0 %></span>
+      </div>
+      <div class="role-actions">
+        <% if (can('role.edit') || me.is_superadmin) { %>
+          <a class="btn btn-sm btn-ghost" href="/admin/roles/<%= r.id %>">Изменить</a>
+        <% } %>
+        <% if (can('role.delete') && !r.is_system) { %>
+          <form method="post" action="/admin/roles/<%= r.id %>/delete" class="inline" data-confirm="Удалить роль «<%= r.name %>»?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-sm btn-danger">Удалить</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('../partials/footer') %>

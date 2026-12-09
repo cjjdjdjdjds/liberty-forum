@@ -1,0 +1,10 @@
+<nav class="admin-nav">
+  <a href="/admin" class="<%= path === '/admin' ? 'active' : '' %>">📊 Дашборд</a>
+  <a href="/admin/roles" class="<%= path.startsWith('/admin/roles') || path === '/admin/permissions' ? 'active' : '' %>">🛡️ Роли и права</a>
+  <a href="/admin/users" class="<%= path.startsWith('/admin/users') ? 'active' : '' %>">👥 Пользователи</a>
+  <a href="/admin/categories" class="<%= path.startsWith('/admin/categories') ? 'active' : '' %>">📁 Разделы</a>
+  <a href="/admin/prefixes" class="<%= path.startsWith('/admin/prefixes') ? 'active' : '' %>">🏷️ Префиксы</a>
+  <a href="/admin/reports" class="<%= path.startsWith('/admin/reports') ? 'active' : '' %>">🚩 Жалобы</a>
+  <a href="/admin/logs" class="<%= path.startsWith('/admin/logs') ? 'active' : '' %>">📜 Журнал</a>
+  <a href="/admin/settings" class="<%= path.startsWith('/admin/settings') ? 'active' : '' %>">⚙️ Настройки</a>
+</nav>

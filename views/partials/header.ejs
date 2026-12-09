@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= locals.title ? title + ' · ' : '' %><%= siteName %></title>
+  <meta name="description" content="<%= siteTagline %>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+</head>
+<body>
+<div class="bg-glow"></div>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">⚡</span>
+      <span class="brand-text">
+        <strong><%= siteName %></strong>
+        <small><%= siteTagline %></small>
+      </span>
+    </a>
+
+    <form class="header-search" action="/search" method="get">
+      <input type="search" name="q" placeholder="Поиск по форуму…" value="<%= query.q || '' %>">
+      <button type="submit" aria-label="Искать">⌕</button>
+    </form>
+
+    <nav class="header-nav">
+      <a href="/" class="<%= path === '/' ? 'active' : '' %>">Форум</a>
+      <a href="/members" class="<%= path === '/members' ? 'active' : '' %>">Участники</a>
+      <% if (me && can('admin.panel')) { %>
+        <a href="/admin" class="nav-admin <%= path.startsWith('/admin') ? 'active' : '' %>">Админка</a>
+      <% } %>
+    </nav>
+
+    <div class="header-user">
+      <% if (me) { %>
+        <a class="bell" href="/settings" title="Уведомления">🔔<% if (unreadCount > 0) { %><span class="badge"><%= unreadCount %></span><% } %></a>
+        <a class="me" href="/u/<%= encodeURIComponent(me.username) %>">
+          <span class="avatar" style="background:<%= me.avatar_color || colorFromUsername(me.username) %>"><%= initials(me.username) %></span>
+          <span class="me-name"><%= me.username %></span>
+        </a>
+        <form action="/logout" method="post" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-ghost btn-sm" type="submit">Выйти</button>
+        </form>
+      <% } else { %>
+        <a class="btn btn-ghost btn-sm" href="/login">Вход</a>
+        <a class="btn btn-primary btn-sm" href="/register">Регистрация</a>
+      <% } %>
+    </div>
+  </div>
+</header>
+
+<div class="container main-grid">
+  <aside class="sidebar">
+    <div class="side-card">
+      <h4>Разделы</h4>
+      <ul class="side-list">
+        <li><a href="/"><span>🏠</span> Все разделы</a></li>
+        <% navCategories.forEach(c => { %>
+          <li><a href="/c/<%= c.slug %>"><span><%= c.icon || '💬' %></span> <%= c.name %></a></li>
+        <% }) %>
+      </ul>
+    </div>
+
+    <% if (me && can('topic.create')) { %>
+      <a href="/new-topic" class="btn btn-primary btn-block">＋ Создать тему</a>
+    <% } %>
+
+    <div class="side-card">
+      <h4>Быстрые ссылки</h4>
+      <ul class="side-list">
+        <li><a href="/search?q="><span>🔎</span> Поиск тем</a></li>
+        <li><a href="/members"><span>👥</span> Участники</a></li>
+        <% if (me) { %><li><a href="/settings"><span>⚙️</span> Настройки</a></li><% } %>
+        <% if (me && can('admin.panel')) { %><li><a href="/admin"><span>🛡️</span> Админ-панель</a></li><% } %>
+      </ul>
+    </div>
+
+    <% if (me && myRoles.length) { %>
+      <div class="side-card">
+        <h4>Мои роли</h4>
+        <div class="role-chips">
+          <% myRoles.forEach(r => { %>
+            <span class="role-chip" style="--c:<%= r.color %>"><%= r.name %></span>
+          <% }) %>
+        </div>
+      </div>
+    <% } %>
+  </aside>
+
+  <main class="content">
+    <% if (announcement) { %>
+      <div class="announce"><span>📣</span><div><%= announcement %></div></div>
+    <% } %>
+    <% if (locals.flash) { %>
+      <div class="flash flash-<%= flash.type %>"><%= flash.message %></div>
+    <% } %>

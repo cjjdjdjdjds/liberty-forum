@@ -1,0 +1,188 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs">
+  <a href="/">Форум</a> <span>/</span>
+  <a href="/c/<%= topic.cat_slug %>"><%= topic.cat_name %></a> <span>/</span>
+  <span><%= topic.title %></span>
+</div>
+
+<div class="topic-head">
+  <h1 class="topic-head-title">
+    <% if (topic.is_pinned) { %><span class="pin">📌</span><% } %>
+    <% if (topic.is_featured) { %><span class="pin">⭐</span><% } %>
+    <% if (topic.prefix_name) { %>
+      <span class="prefix lg" style="background:<%= topic.prefix_color %>;color:<%= topic.prefix_text %>"><%= topic.prefix_name %></span>
+    <% } %>
+    <%= topic.title %>
+    <% if (topic.is_closed) { %><span class="lock">🔒</span><% } %>
+  </h1>
+  <div class="topic-head-meta">
+    <span class="role-dot" style="background:<%= topic.role_color || '#8b95a5' %>"></span>
+    <strong><%= topic.author_name %></strong>
+    <span class="sep">·</span> <%= formatDate(topic.created_at) %>
+    <span class="sep">·</span> <%= topic.views %> просмотров
+    <span class="sep">·</span> <%= topic.replies_count %> ответов
+  </div>
+</div>
+
+<% if (me && (can('topic.close') || can('topic.pin') || can('topic.feature') || can('topic.edit') || can('topic.delete'))) { %>
+<div class="mod-bar">
+  <span class="mod-label">Модерация:</span>
+  <% if (can('topic.pin')) { %>
+    <form method="post" action="/t/<%= topic.id %>/moderate" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" value="<%= topic.is_pinned ? 'unpin' : 'pin' %>">
+      <button class="btn btn-sm btn-ghost"><%= topic.is_pinned ? 'Открепить' : 'Закрепить' %></button>
+    </form>
+  <% } %>
+  <% if (can('topic.close')) { %>
+    <form method="post" action="/t/<%= topic.id %>/moderate" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" value="<%= topic.is_closed ? 'open' : 'close' %>">
+      <button class="btn btn-sm btn-ghost"><%= topic.is_closed ? 'Открыть' : 'Закрыть' %></button>
+    </form>
+  <% } %>
+  <% if (can('topic.feature')) { %>
+    <form method="post" action="/t/<%= topic.id %>/moderate" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" value="<%= topic.is_featured ? 'unfeature' : 'feature' %>">
+      <button class="btn btn-sm btn-ghost"><%= topic.is_featured ? 'Снять выделение' : 'Выделить' %></button>
+    </form>
+  <% } %>
+  <% if (can('topic.edit') || (me && me.id === topic.author_id)) { %>
+    <a class="btn btn-sm btn-ghost" href="/t/<%= topic.id %>/edit">Редактировать</a>
+  <% } %>
+  <% if (can('topic.prefix') && prefixes.length) { %>
+    <form method="post" action="/t/<%= topic.id %>/prefix" class="inline select-inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="prefix_id" onchange="this.form.submit()">
+        <option value="">Префикс…</option>
+        <% prefixes.forEach(p => { %>
+          <option value="<%= p.id %>" <%= p.id === topic.prefix_id ? 'selected' : '' %>><%= p.name %></option>
+        <% }) %>
+      </select>
+    </form>
+  <% } %>
+  <% if (can('topic.move') && categories.length) { %>
+    <form method="post" action="/t/<%= topic.id %>/move" class="inline select-inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <select name="category_id" onchange="this.form.submit()">
+        <option value="">Переместить…</option>
+        <% categories.forEach(c => { %>
+          <option value="<%= c.id %>" <%= c.id === topic.category_id ? 'selected' : '' %>><%= c.name %></option>
+        <% }) %>
+      </select>
+    </form>
+  <% } %>
+  <% if (can('topic.delete')) { %>
+    <form method="post" action="/t/<%= topic.id %>/moderate" class="inline" data-confirm="Удалить тему?">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" value="delete">
+      <button class="btn btn-sm btn-danger">Удалить</button>
+    </form>
+  <% } %>
+</div>
+<% } %>
+
+<article class="post op" id="post-op">
+  <div class="post-side">
+    <a href="/u/<%= encodeURIComponent(topic.author_name) %>" class="post-avatar" style="background:<%= topic.author_color || colorFromUsername(topic.author_name) %>">
+      <%= initials(topic.author_name) %>
+    </a>
+    <span class="post-username" style="color:<%= topic.role_color || colorFromUsername(topic.author_name) %>"><%= topic.author_name %></span>
+    <% if (topic.role_name) { %><span class="role-chip sm" style="--c:<%= topic.role_color %>"><%= topic.role_name %></span><% } %>
+  </div>
+  <div class="post-main">
+    <div class="post-time">Автор темы · <%= formatFullDate(topic.created_at) %></div>
+    <div class="post-body"><%- renderBody(topic.body) %></div>
+    <% if (topic.edited_at) { %><div class="muted tiny">Изменено <%= formatDate(topic.edited_at) %></div><% } %>
+  </div>
+</article>
+
+<div class="replies-head">
+  <h3>Ответы <span class="muted">(<%= posts.length %> на странице из <%= topic.replies_count %>)</span></h3>
+</div>
+
+<% posts.forEach(p => { %>
+  <article class="post" id="post-<%= p.id %>">
+    <div class="post-side">
+      <a href="/u/<%= encodeURIComponent(p.username) %>" class="post-avatar" style="background:<%= p.avatar_color || colorFromUsername(p.username) %>"><%= initials(p.username) %></a>
+      <span class="post-username" style="color:<%= p.role_color || colorFromUsername(p.username) %>"><%= p.username %></span>
+      <% if (p.role_name) { %><span class="role-chip sm" style="--c:<%= p.role_color %>"><%= p.role_name %></span><% } %>
+      <span class="post-count muted tiny">сообщений: <%= p.posts_count %></span>
+    </div>
+    <div class="post-main">
+      <div class="post-time"><%= formatFullDate(p.created_at) %></div>
+      <div class="post-body"><%- renderBody(p.body) %></div>
+      <% if (p.edited_at) { %><div class="muted tiny">Изменено <%= formatDate(p.edited_at) %></div><% } %>
+
+      <div class="post-actions">
+        <% if (me && (me.id === p.author_id || can('post.edit'))) { %>
+          <details class="edit-box">
+            <summary>✏️ Редактировать</summary>
+            <form method="post" action="/post/<%= p.id %>/edit" class="form">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <textarea name="body" rows="5"><%= p.body %></textarea>
+              <button class="btn btn-sm btn-primary">Сохранить</button>
+            </form>
+          </details>
+        <% } %>
+        <% if (me && (me.id === p.author_id || can('post.delete'))) { %>
+          <form method="post" action="/post/<%= p.id %>/delete" class="inline" data-confirm="Удалить сообщение?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn btn-sm btn-ghost">🗑 Удалить</button>
+          </form>
+        <% } %>
+        <% if (me) { %>
+          <details class="edit-box">
+            <summary>🚩 Жалоба</summary>
+            <form method="post" action="/report" class="form">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="target_type" value="post">
+              <input type="hidden" name="target_id" value="<%= p.id %>">
+              <input type="hidden" name="back" value="/t/<%= topic.id %>-<%= topic.slug %>?page=<%= page %>">
+              <textarea name="reason" rows="3" placeholder="Причина жалобы" required></textarea>
+              <button class="btn btn-sm btn-ghost">Отправить жалобу</button>
+            </form>
+          </details>
+        <% } %>
+      </div>
+    </div>
+  </article>
+<% }) %>
+
+<% if (pages > 1) { %>
+  <div class="pagination">
+    <% for (let i = 1; i <= pages; i++) { %>
+      <a href="?page=<%= i %>" class="<%= i === page ? 'active' : '' %>"><%= i %></a>
+    <% } %>
+  </div>
+<% } %>
+
+<% if (canReply) { %>
+  <div class="panel reply-panel" id="reply">
+    <h3>Ваш ответ</h3>
+    <form method="post" action="/t/<%= topic.id %>/reply" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="page" value="<%= page %>">
+      <label class="field">
+        <div class="editor-toolbar">
+          <button type="button" data-wrap="[b]" data-close="[/b]"><b>B</b></button>
+          <button type="button" data-wrap="[i]" data-close="[/i]"><i>I</i></button>
+          <button type="button" data-wrap="[u]" data-close="[/u]"><u>U</u></button>
+          <button type="button" data-wrap="[code]" data-close="[/code]">‹/›</button>
+          <button type="button" data-wrap="[quote]" data-close="[/quote]">❝</button>
+          <button type="button" data-wrap="[color=#3b82f6]" data-close="[/color]">🎨</button>
+        </div>
+        <textarea name="body" rows="7" required placeholder="Напишите ответ…"></textarea>
+      </label>
+      <button class="btn btn-primary" type="submit">Отправить ответ</button>
+    </form>
+  </div>
+<% } else if (!me) { %>
+  <div class="panel empty">Войдите, чтобы ответить. <a href="/login">Вход →</a></div>
+<% } else if (topic.is_closed) { %>
+  <div class="panel empty">🔒 Тема закрыта для ответов.</div>
+<% } %>
+
+<%- include('partials/footer') %>

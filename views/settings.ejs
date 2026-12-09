@@ -1,0 +1,49 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs"><a href="/">Форум</a> <span>/</span> <span>Настройки</span></div>
+<h2 class="page-title">Настройки аккаунта</h2>
+
+<div class="two-col">
+  <div class="panel">
+    <h3>Профиль</h3>
+    <form class="form" method="post" action="/settings/profile">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="field">
+        <span>О себе</span>
+        <textarea name="bio" rows="4" maxlength="500"><%= me.bio || '' %></textarea>
+      </label>
+      <label class="field">
+        <span>Подпись <small class="muted">(видна под сообщениями)</small></span>
+        <textarea name="signature" rows="3" maxlength="300"><%= me.signature || '' %></textarea>
+      </label>
+      <label class="field">
+        <span>Цвет аватара</span>
+        <input type="color" name="avatar_color" value="<%= me.avatar_color || '#3b82f6' %>">
+      </label>
+      <button class="btn btn-primary">Сохранить профиль</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h3>Сменить пароль</h3>
+    <form class="form" method="post" action="/settings/password">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="field"><span>Текущий пароль</span><input type="password" name="old_password" required></label>
+      <label class="field"><span>Новый пароль</span><input type="password" name="new_password" minlength="6" required></label>
+      <button class="btn btn-primary">Изменить пароль</button>
+    </form>
+  </div>
+</div>
+
+<div class="panel">
+  <h3>🔔 Уведомления</h3>
+  <% if (!notifications.length) { %><div class="empty small">Пока нет уведомлений</div><% } %>
+  <% notifications.forEach(n => { %>
+    <div class="note-row">
+      <div><% if (n.link) { %><a href="<%= n.link %>"><%= n.text %></a><% } else { %><%= n.text %><% } %></div>
+      <div class="muted tiny"><%= formatFullDate(n.created_at) %></div>
+    </div>
+  <% }) %>
+</div>
+
+<%- include('partials/footer') %>

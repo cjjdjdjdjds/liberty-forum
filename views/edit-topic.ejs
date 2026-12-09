@@ -1,0 +1,48 @@
+<%- include('partials/header') %>
+
+<div class="breadcrumbs"><a href="/">Форум</a> <span>/</span> <a href="/t/<%= topic.id %>-<%= topic.slug %>"><%= topic.title %></a> <span>/</span> <span>Редактирование</span></div>
+
+<div class="panel form-panel">
+  <h2>Редактировать тему</h2>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+  <form action="/t/<%= topic.id %>/edit" method="post" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="form-row two">
+      <% if (can('topic.move')) { %>
+        <label class="field">
+          <span>Раздел</span>
+          <select name="category_id">
+            <% categories.forEach(c => { %>
+              <option value="<%= c.id %>" <%= c.id === topic.category_id ? 'selected' : '' %>><%= c.icon %> <%= c.name %></option>
+            <% }) %>
+          </select>
+        </label>
+      <% } %>
+      <% if (can('topic.prefix')) { %>
+        <label class="field">
+          <span>Префикс</span>
+          <select name="prefix_id">
+            <option value="">— без префикса —</option>
+            <% prefixes.forEach(p => { %>
+              <option value="<%= p.id %>" <%= p.id === topic.prefix_id ? 'selected' : '' %>><%= p.name %></option>
+            <% }) %>
+          </select>
+        </label>
+      <% } %>
+    </div>
+    <label class="field">
+      <span>Заголовок</span>
+      <input type="text" name="title" maxlength="150" required value="<%= topic.title %>">
+    </label>
+    <label class="field">
+      <span>Сообщение</span>
+      <textarea name="body" rows="12" required><%= topic.body %></textarea>
+    </label>
+    <div class="form-actions">
+      <button class="btn btn-primary">Сохранить</button>
+      <a class="btn btn-ghost" href="/t/<%= topic.id %>-<%= topic.slug %>">Отмена</a>
+    </div>
+  </form>
+</div>
+
+<%- include('partials/footer') %>

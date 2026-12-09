@@ -1,0 +1,78 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<div class="breadcrumbs"><a href="/admin">Админка</a> <span>/</span> <a href="/admin/roles">Роли</a> <span>/</span> <span><%= isNew ? 'Новая роль' : role.name %></span></div>
+
+<form method="post" action="<%= isNew ? '/admin/roles' : '/admin/roles/' + role.id %>" class="role-editor">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <div class="panel">
+    <h2><%= isNew ? 'Создать роль' : 'Роль: ' + role.name %></h2>
+    <% if (role.is_system) { %><div class="flash flash-warn">Системная роль — менять права может только владелец.</div><% } %>
+    <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+    <div class="form-row three">
+      <label class="field">
+        <span>Название</span>
+        <input type="text" name="name" value="<%= role.name %>" <%= isNew ? 'required' : 'readonly' %>>
+      </label>
+      <label class="field">
+        <span>Цвет</span>
+        <input type="color" name="color" value="<%= role.color %>">
+      </label>
+      <label class="field">
+        <span>Иконка (эмодзи)</span>
+        <input type="text" name="icon" value="<%= role.icon || '' %>" maxlength="4" placeholder="🛡️">
+      </label>
+    </div>
+    <div class="form-row two">
+      <label class="field">
+        <span>Описание</span>
+        <input type="text" name="description" value="<%= role.description || '' %>">
+      </label>
+      <label class="field">
+        <span>Приоритет <small class="muted">(выше = важнее)</small></span>
+        <input type="number" name="priority" value="<%= role.priority %>" min="0" max="999">
+      </label>
+    </div>
+    <label class="check">
+      <input type="checkbox" name="is_staff" value="1" <%= role.is_staff ? 'checked' : '' %>>
+      <span>Роль персонала (отображается как «персонал»)</span>
+    </label>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Права доступа</h3>
+      <div class="inline">
+        <button type="button" class="btn btn-sm btn-ghost" id="permAll">Выбрать все</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="permNone">Снять все</button>
+      </div>
+    </div>
+    <% Object.entries(PERMISSION_GROUPS).forEach(([group, perms]) => { %>
+      <div class="perm-group">
+        <div class="perm-group-head">
+          <strong><%= group %></strong>
+          <button type="button" class="btn btn-sm btn-ghost" data-group-toggle="<%= group %>">все</button>
+        </div>
+        <div class="perm-grid">
+          <% perms.forEach(p => { %>
+            <label class="perm-item">
+              <input type="checkbox" name="perms" value="<%= p.key %>" <%= role.perms.includes(p.key) ? 'checked' : '' %> data-group="<%= group %>">
+              <span>
+                <strong><%= p.label %></strong>
+                <small class="muted"><%= p.desc %></small>
+              </span>
+            </label>
+          <% }) %>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="form-actions sticky">
+    <button class="btn btn-primary" type="submit">Сохранить роль</button>
+    <a class="btn btn-ghost" href="/admin/roles">Назад</a>
+  </div>
+</form>
+
+<%- include('../partials/footer') %>

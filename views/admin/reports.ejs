@@ -1,0 +1,46 @@
+<%- include('../partials/header') %>
+<%- include('../partials/admin-nav') %>
+
+<h2 class="page-title">Жалобы</h2>
+
+<div class="panel table-wrap">
+  <table class="table">
+    <thead><tr><th>#</th><th>От кого</th><th>На что</th><th>Причина</th><th>Статус</th><th>Дата</th><th></th></tr></thead>
+    <tbody>
+      <% reports.forEach(r => { %>
+        <tr>
+          <td class="muted"><%= r.id %></td>
+          <td><%= r.reporter || '—' %></td>
+          <td>
+            <% if (r.target_type === 'topic') { %>
+              <a href="/t/<%= r.target_id %>">тема #<%= r.target_id %></a>
+            <% } else if (r.target_type === 'user') { %>
+              <a href="/admin/users/<%= r.target_id %>">пользователь #<%= r.target_id %></a>
+            <% } else { %>пост #<%= r.target_id %><% } %>
+          </td>
+          <td><%= r.reason %></td>
+          <td>
+            <% if (r.status === 'open') { %><span class="tag tag-orange">открыта</span>
+            <% } else if (r.status === 'resolved') { %><span class="tag tag-green">решена</span>
+            <% } else { %><span class="tag">отклонена</span><% } %>
+          </td>
+          <td class="muted small"><%= formatDate(r.created_at) %></td>
+          <td>
+            <% if (r.status === 'open') { %>
+              <form method="post" action="/admin/reports/<%= r.id %>/resolve" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-sm btn-primary">Решена</button>
+              </form>
+              <form method="post" action="/admin/reports/<%= r.id %>/reject" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-sm btn-ghost">Отклонить</button>
+              </form>
+            <% } %><% if (r.handler) { %><span class="muted tiny"><%= r.handler %></span><% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<%- include('../partials/footer') %>
