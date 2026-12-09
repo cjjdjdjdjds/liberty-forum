@@ -139,6 +139,9 @@ a:hover { color: #a9ccff; }
   padding: 26px 0 60px;
   flex: 1;
 }
+/* сайдбар скрыт, если в нём нет содержимого — контент на всю ширину */
+.main-grid.no-sidebar { grid-template-columns: 1fr; }
+.sub-count { color: #93c5fd; }
 .sidebar { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 86px; align-self: start; }
 .side-card {
   background: var(--panel);
