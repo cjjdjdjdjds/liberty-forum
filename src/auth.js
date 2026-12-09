@@ -27,15 +27,22 @@ export async function loadUser(req) {
   if (!token) return null;
 
   const tokenHash = sha256(token);
-  const session = await get(
-    `SELECT s.*, u.* , s.id as session_id, s.created_at as session_created
-     FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
+  // ВАЖНО: выбираем ТОЛЬКО пользователя. Раньше здесь был `s.*, u.*`, из-за чего
+  // дубли имён (id/session_id/ip/user_agent/created_at) перетирали поля юзера:
+  // libSQL при одинаковых именах отдаёт ПЕРВОЕ значение, т.е. user.id == sessions.id.
+  // Следствие: темы/посты создавались с author_id = id сессии -> FOREIGN KEY -> 409,
+  // а вместе с id «портились» created_at, ip и user_agent.
+  const row = await get(
+    `SELECT u.* FROM sessions s
+       JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
     [tokenHash],
   );
-  if (!session) return null;
+  if (!row) return null;
 
-  const user = normalizeUser(session);
+  const user = normalizeUser(row);
+  // страховка: id должен быть именно пользователем
+  user.id = Number(row.id);
   const roleIds = [];
   if (user.role_id) roleIds.push(user.role_id);
   for (const rid of user.secondary_roles || []) {
