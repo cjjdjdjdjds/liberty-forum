@@ -15,7 +15,7 @@
         <select name="category_id" required>
           <option value="">— выберите раздел —</option>
           <% categories.forEach(c => { %>
-            <option value="<%= c.id %>" <%= Number(selectedCategory) === c.id ? 'selected' : '' %>><%= c.icon %> <%= c.name %></option>
+            <option value="<%= c.id %>" <%= Number(selectedCategory) === c.id ? 'selected' : '' %>><%= c.label || c.name %></option>
           <% }) %>
         </select>
       </label>

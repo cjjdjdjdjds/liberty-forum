@@ -22,6 +22,7 @@ import {
   PERMISSION_GROUPS,
 } from './src/helpers.js';
 import { hasPerm } from './src/permissions.js';
+import { buildCategoryTree } from './src/categories.js';
 import authRoutes from './src/routes/auth.js';
 import forumRoutes from './src/routes/forum.js';
 import userRoutes from './src/routes/user.js';
@@ -144,6 +145,7 @@ app.use(async (req, res, next) => {
     res.locals.myRoles = req.currentUser?.roles || [];
     const cats = await all('SELECT * FROM categories ORDER BY position, id');
     res.locals.navCategories = cats;
+    res.locals.navTree = buildCategoryTree(cats);
     res.locals.registrationOpen = (settings.registration_open || '1') === '1';
     res.locals.announcement = settings.announcement || '';
     if (req.currentUser) {
@@ -177,6 +179,24 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   console.error('[error]', err);
   if (res.headersSent) return next(err);
+
+  // Понятные сообщения вместо «голых» 500
+  if (err.code === 'FK') {
+    return res.status(409).render('error', {
+      title: 'Устаревшие данные',
+      code: 409,
+      message:
+        'Сессия или связанная запись больше не существует (например, база была пересоздана). Обновите страницу и войдите заново.',
+    });
+  }
+  if (String(err.message || '').includes('FOREIGN KEY constraint failed')) {
+    return res.status(409).render('error', {
+      title: 'Нарушена целостность данных',
+      code: 409,
+      message:
+        'Связанная запись не найдена. Возможно, раздел или пользователь были удалены — обновите страницу.',
+    });
+  }
   res.status(500).render('error', {
     title: 'Ошибка сервера',
     code: 500,

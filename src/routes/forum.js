@@ -2,6 +2,13 @@ import { Router } from 'express';
 import { all, get, run } from '../db.js';
 import { hasPerm } from '../permissions.js';
 import {
+  buildCategoryTree,
+  flattenTree,
+  categoryPath,
+  descendantIds,
+  countsDeep,
+} from '../categories.js';
+import {
   slugify,
   excerpt,
   isMuted,
@@ -31,8 +38,31 @@ router.get('/', async (req, res, next) => {
       ),
     };
 
+    // Счётчики по каждому разделу (свои темы/сообщения)
+    const ownCounts = new Map();
+    for (const row of await all(
+      `SELECT c.id,
+              (SELECT COUNT(*) FROM topics t WHERE t.category_id = c.id AND t.is_deleted = 0) topics,
+              (SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id
+                WHERE t.category_id = c.id AND t.is_deleted = 0 AND p.is_deleted = 0) posts
+       FROM categories c`,
+    )) {
+      ownCounts.set(row.id, { topics: Number(row.topics || 0), posts: Number(row.posts || 0) });
+    }
+    const deepCounts = countsDeep(categories, ownCounts);
+    const tree = buildCategoryTree(categories);
+    // на главной показываем корневые разделы; их подразделы — вложенным списком
+    const listFor = [];
+    const collect = (nodes, depth) => {
+      for (const n of nodes) {
+        listFor.push({ ...n, depth, label: `${'— '.repeat(depth)}${n.name}` });
+        collect(n.children, depth + 1);
+      }
+    };
+    collect(tree, 0);
+
     const catsOut = [];
-    for (const cat of categories) {
+    for (const cat of listFor) {
       const topics = await all(
         `SELECT t.*, u.username, r.color as role_color, p.name as prefix_name, p.color as prefix_color,
                 p.text_color as prefix_text
@@ -45,20 +75,13 @@ router.get('/', async (req, res, next) => {
          LIMIT 3`,
         [cat.id],
       );
-      const counts = await get(
-        `SELECT COUNT(*) topics FROM topics WHERE category_id = ? AND is_deleted = 0`,
-        [cat.id],
-      );
-      const postsCount = await get(
-        `SELECT COUNT(*) c FROM posts p JOIN topics t ON t.id = p.topic_id
-         WHERE t.category_id = ? AND t.is_deleted = 0 AND p.is_deleted = 0`,
-        [cat.id],
-      );
+      const deep = deepCounts.get(cat.id) || { topics: 0, posts: 0 };
       catsOut.push({
         ...cat,
         topicsPreview: topics,
-        topicsCount: Number(counts?.topics || 0),
-        postsCount: Number(postsCount?.c || 0),
+        topicsCount: deep.topics,
+        postsCount: deep.posts,
+        ownTopics: ownCounts.get(cat.id)?.topics || 0,
       });
     }
 
@@ -89,42 +112,89 @@ router.get('/', async (req, res, next) => {
 /* ================= Категория ================= */
 router.get('/c/:slug', async (req, res, next) => {
   try {
-    const cat = await get('SELECT * FROM categories WHERE slug = ?', [req.params.slug]);
+    const allCats = await all('SELECT * FROM categories ORDER BY position, id');
+    const cat = allCats.find((c) => c.slug === req.params.slug);
     if (!cat) return next();
+
     const page = Math.max(1, Number(req.query.page) || 1);
     const perPage = 20;
-    const order = req.query.sort === 'new' ? 't.created_at DESC' : req.query.sort === 'views' ? 't.views DESC' : 't.is_pinned DESC, COALESCE(t.last_reply_at, t.created_at) DESC';
+    const sort = ['new', 'views'].includes(req.query.sort) ? req.query.sort : 'active';
+    const order =
+      sort === 'new'
+        ? 't.created_at DESC'
+        : sort === 'views'
+        ? 't.views DESC'
+        : 't.is_pinned DESC, COALESCE(t.last_reply_at, t.created_at) DESC';
+
+    // подразделы (прямые дети)
+    const childIds = allCats.filter((c) => c.parent_id === cat.id).map((c) => c.id);
+    const ownCounts = new Map();
+    for (const row of await all(
+      `SELECT c.id,
+              (SELECT COUNT(*) FROM topics t WHERE t.category_id = c.id AND t.is_deleted = 0) topics,
+              (SELECT COUNT(*) FROM posts p JOIN topics t ON t.id = p.topic_id
+                WHERE t.category_id = c.id AND t.is_deleted = 0 AND p.is_deleted = 0) posts
+       FROM categories c`,
+    )) {
+      ownCounts.set(row.id, { topics: Number(row.topics || 0), posts: Number(row.posts || 0) });
+    }
+    const deep = countsDeep(allCats, ownCounts);
+    const subcats = allCats
+      .filter((c) => c.parent_id === cat.id)
+      .sort((a, b) => (a.position || 0) - (b.position || 0) || a.id - b.id)
+      .map((c) => ({
+        ...c,
+        ...(deep.get(c.id) || { topics: 0, posts: 0 }),
+        hasChildren: allCats.some((x) => x.parent_id === c.id),
+      }));
+
+    // темы самого раздела и всех вложенных (если включён фильтр)
+    const includeSub = req.query.deep === '1';
+    const scopeIds = cat.id ? [...(includeSub ? descendantIds(allCats, cat.id) : new Set([cat.id]))] : [];
+    const scopePlaceholders = scopeIds.map(() => '?').join(',');
 
     const total = Number(
-      (await get('SELECT COUNT(*) c FROM topics WHERE category_id = ? AND is_deleted = 0', [cat.id]))?.c || 0,
+      (
+        await get(
+          `SELECT COUNT(*) c FROM topics WHERE category_id IN (${scopePlaceholders}) AND is_deleted = 0`,
+          scopeIds,
+        )
+      )?.c || 0,
     );
     const topics = await all(
       `SELECT t.*, u.username, u.avatar_color, r.color role_color, r.name role_name,
               p.name prefix_name, p.color prefix_color, p.text_color prefix_text,
-              lu.username last_user
+              lu.username last_user, c.name cat_name, c.color cat_color
        FROM topics t
        JOIN users u ON u.id = t.author_id
        LEFT JOIN roles r ON r.id = u.role_id
        LEFT JOIN prefixes p ON p.id = t.prefix_id
        LEFT JOIN users lu ON lu.id = t.last_reply_user_id
-       WHERE t.category_id = ? AND t.is_deleted = 0
+       JOIN categories c ON c.id = t.category_id
+       WHERE t.category_id IN (${scopePlaceholders}) AND t.is_deleted = 0
        ORDER BY ${order}
        LIMIT ? OFFSET ?`,
-      [cat.id, perPage, (page - 1) * perPage],
+      [...scopeIds, perPage, (page - 1) * perPage],
     );
-    const prefixes = await all(
-      'SELECT * FROM prefixes ORDER BY position, id',
-    );
+    const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+    const catPath = categoryPath(allCats, cat.id);
+    const subCount = childIds.length;
+
     res.render('category', {
       title: cat.name,
       cat,
+      catPath,
       topics,
       prefixes,
+      subcats,
+      subCount,
+      includeSub,
       total,
       page,
       perPage,
       pages: Math.max(1, Math.ceil(total / perPage)),
-      sort: req.query.sort || 'active',
+      sort,
+      emptyScope: scopeIds.length === 0,
     });
   } catch (err) {
     next(err);
@@ -132,6 +202,14 @@ router.get('/c/:slug', async (req, res, next) => {
 });
 
 /* ================= Новая тема ================= */
+async function topicFormData() {
+  const allCats = await all('SELECT * FROM categories ORDER BY position, id');
+  const tree = flattenTree(buildCategoryTree(allCats));
+  const categories = tree.map((c) => ({ ...c, label: `${'— '.repeat(c.depth)}${c.name}` }));
+  const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+  return { categories, prefixes, allCats };
+}
+
 router.get('/new-topic', async (req, res, next) => {
   try {
     if (!req.currentUser) return res.redirect('/login');
@@ -149,8 +227,7 @@ router.get('/new-topic', async (req, res, next) => {
         message: 'Вам запрещено писать сообщения (мут).',
       });
     }
-    const categories = await all('SELECT * FROM categories ORDER BY position, id');
-    const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+    const { categories, prefixes } = await topicFormData();
     res.render('new-topic', {
       title: 'Создать тему',
       categories,
@@ -174,8 +251,7 @@ router.post('/new-topic', async (req, res, next) => {
         message: 'Создавать темы нельзя.',
       });
     }
-    const categories = await all('SELECT * FROM categories ORDER BY position, id');
-    const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+    const { categories, prefixes, allCats } = await topicFormData();
     const catId = Number(req.body.category_id);
     const title = String(req.body.title || '').trim();
     const body = String(req.body.body || '').trim();
@@ -192,8 +268,8 @@ router.post('/new-topic', async (req, res, next) => {
         values,
       });
 
-    const cat = categories.find((c) => c.id === catId);
-    if (!cat) return fail('Выберите раздел.');
+    const cat = allCats.find((c) => c.id === catId);
+    if (!cat) return fail('Выберите раздел — он мог быть удалён. Обновите страницу.');
     if (title.length < 3 || title.length > 150) return fail('Заголовок: от 3 до 150 символов.');
     if (body.length < 10) return fail('Сообщение слишком короткое (минимум 10 символов).');
     if (prefixId && !prefixes.find((p) => p.id === prefixId)) return fail('Неверный префикс.');
@@ -202,11 +278,24 @@ router.post('/new-topic', async (req, res, next) => {
     }
 
     const slug = slugify(title) + '-' + Date.now().toString(36).slice(-4);
-    const result = await run(
-      `INSERT INTO topics (category_id, author_id, prefix_id, title, slug, body, last_reply_at, last_reply_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`,
-      [catId, req.currentUser.id, prefixId, title, slug, body, req.currentUser.id],
-    );
+    let result;
+    try {
+      result = await run(
+        `INSERT INTO topics (category_id, author_id, prefix_id, title, slug, body, last_reply_at, last_reply_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`,
+        [catId, req.currentUser.id, prefixId, title, slug, body, req.currentUser.id],
+      );
+    } catch (e) {
+      if (e.code === 'FK') {
+        return res.status(409).render('error', {
+          title: 'Не удалось создать тему',
+          code: 409,
+          message:
+            'Одна из связанных записей больше не существует (например, раздел был удалён, или сессия устарела после пересоздания базы). Обновите страницу или войдите заново.',
+        });
+      }
+      throw e;
+    }
     const topicId = Number(result.lastInsertRowid);
     await run('UPDATE users SET posts_count = posts_count + 1 WHERE id = ?', [req.currentUser.id]);
     await logAction(req.currentUser.id, 'topic.create', `Создана тема #${topicId} «${title}»`, req.ipReal);
@@ -262,7 +351,7 @@ router.get('/t/:id', async (req, res, next) => {
       ? await all('SELECT * FROM prefixes ORDER BY position, id')
       : [];
     const categories = hasPerm(req.currentUser, 'topic.move')
-      ? await all('SELECT * FROM categories ORDER BY position, id')
+      ? (await topicFormData()).categories
       : [];
 
     res.render('topic', {
@@ -335,8 +424,7 @@ router.get('/t/:id/edit', async (req, res, next) => {
     if (!isAuthor && !hasPerm(req.currentUser, 'topic.edit')) {
       return res.status(403).render('error', { title: 'Нет доступа', code: 403, message: 'Редактировать тему нельзя.' });
     }
-    const categories = await all('SELECT * FROM categories ORDER BY position, id');
-    const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+    const { categories, prefixes } = await topicFormData();
     res.render('edit-topic', { title: `Редактировать: ${topic.title}`, topic, categories, prefixes, error: null });
   } catch (err) {
     next(err);
@@ -354,8 +442,7 @@ router.post('/t/:id/edit', async (req, res, next) => {
     const title = String(req.body.title || '').trim();
     const body = String(req.body.body || '').trim();
     if (title.length < 3 || body.length < 10) {
-      const categories = await all('SELECT * FROM categories ORDER BY position, id');
-      const prefixes = await all('SELECT * FROM prefixes ORDER BY position, id');
+      const { categories, prefixes } = await topicFormData();
       return res.status(400).render('edit-topic', {
         title: `Редактировать: ${topic.title}`,
         topic: { ...topic, title, body },
@@ -371,10 +458,21 @@ router.post('/t/:id/edit', async (req, res, next) => {
       ? Number(req.body.category_id)
       : topic.category_id;
 
-    await run(
-      `UPDATE topics SET title = ?, body = ?, prefix_id = ?, category_id = ?, edited_at = datetime('now'), edited_by = ? WHERE id = ?`,
-      [title, body, newPrefix, newCat, req.currentUser.id, topic.id],
-    );
+    try {
+      await run(
+        `UPDATE topics SET title = ?, body = ?, prefix_id = ?, category_id = ?, edited_at = datetime('now'), edited_by = ? WHERE id = ?`,
+        [title, body, newPrefix, newCat, req.currentUser.id, topic.id],
+      );
+    } catch (e) {
+      if (e.code === 'FK') {
+        return res.status(409).render('error', {
+          title: 'Не удалось сохранить',
+          code: 409,
+          message: 'Раздел или префикс больше не существует. Обновите страницу.',
+        });
+      }
+      throw e;
+    }
     await logAction(req.currentUser.id, 'topic.edit', `Изменена тема #${topic.id}`, req.ipReal);
     res.redirectFlash(`/t/${topic.id}-${topic.slug}`, 'success', 'Тема обновлена.');
   } catch (err) {
@@ -448,7 +546,12 @@ router.post('/t/:id/move', async (req, res, next) => {
     const catId = Number(req.body.category_id);
     const cat = await get('SELECT * FROM categories WHERE id = ?', [catId]);
     if (!cat) return res.redirectFlash(`/t/${topic.id}-${topic.slug}`, 'error', 'Раздел не найден.');
-    await run('UPDATE topics SET category_id = ? WHERE id = ?', [catId, topic.id]);
+    try {
+      await run('UPDATE topics SET category_id = ? WHERE id = ?', [catId, topic.id]);
+    } catch (e) {
+      if (e.code === 'FK') return res.redirectFlash(`/t/${topic.id}-${topic.slug}`, 'error', 'Раздел не найден.');
+      throw e;
+    }
     res.redirectFlash(`/t/${topic.id}-${topic.slug}`, 'success', `Тема перемещена в «${cat.name}».`);
   } catch (err) {
     next(err);
