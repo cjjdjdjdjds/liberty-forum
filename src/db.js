@@ -1,21 +1,42 @@
 import { createClient } from '@libsql/client';
-import { config, resolvedUrl } from './config.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  config,
+  resolvedUrl,
+  tursoConfigured,
+  useLocalFallback,
+  localDbUrl,
+} from './config.js';
 import { SCHEMA } from './schema.js';
 import { hashPassword } from './security.js';
 import { DEFAULT_USER_PERMS, PERMISSION_KEYS } from './permissions.js';
 
 let client;
 export let dbMode = 'remote';
+export let activeUrl = resolvedUrl;
+
+function makeClient(url) {
+  activeUrl = url;
+  dbMode = url.startsWith('file:') ? 'local' : 'turso';
+  client = createClient(url.startsWith('file:') ? { url } : { url, authToken: config.token });
+  return client;
+}
 
 export function getClient() {
-  if (!client) {
-    const url = resolvedUrl;
-    dbMode = url.startsWith('file:') ? 'local' : 'turso';
-    client = createClient(
-      url.startsWith('file:') ? { url } : { url, authToken: config.token },
-    );
-  }
+  if (!client) makeClient(resolvedUrl);
   return client;
+}
+
+/** Если Turso не отвечает — уходим на локальный файл, чтобы форум не падал. */
+async function switchToLocal(err) {
+  if (!tursoConfigured || dbMode === 'local') throw err;
+  console.warn('[db] Turso недоступен, переключаюсь на локальную базу:', String(err.message).slice(0, 120));
+  useLocalFallback(String(err.message || ''));
+  client = null;
+  makeClient(localDbUrl);
+  readyPromise = init();
+  await readyPromise;
 }
 
 let readyPromise;
@@ -33,6 +54,20 @@ export class ForeignKeyError extends Error {
   }
 }
 
+function isNetworkError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('network') ||
+    msg.includes('econnrefused') ||
+    msg.includes('enotfound') ||
+    msg.includes('timeout') ||
+    msg.includes('ssl') ||
+    msg.includes('other side closed') ||
+    msg.includes('unable to connect')
+  );
+}
+
 function wrapFk(err) {
   const msg = String(err?.message || '');
   if (msg.includes('FOREIGN KEY constraint failed')) return new ForeignKeyError();
@@ -43,6 +78,10 @@ export const all = async (sql, args = []) => {
   try {
     return (await getClient().execute({ sql, args })).rows;
   } catch (err) {
+    if (isNetworkError(err)) {
+      await switchToLocal(err);
+      return (await getClient().execute({ sql, args })).rows;
+    }
     throw wrapFk(err);
   }
 };
@@ -51,6 +90,10 @@ export const run = async (sql, args = []) => {
   try {
     return await getClient().execute({ sql, args });
   } catch (err) {
+    if (isNetworkError(err)) {
+      await switchToLocal(err);
+      return getClient().execute({ sql, args });
+    }
     throw wrapFk(err);
   }
 };
@@ -64,11 +107,49 @@ async function migrate() {
   // Догоняем схему для баз, созданных ранними версиями
   const catCols = await all('PRAGMA table_info(categories)').catch(() => []);
   if (catCols.length && !catCols.some((c) => c.name === 'parent_id')) {
+    backupLocalDb(resolvedUrl);
     await run('ALTER TABLE categories ADD COLUMN parent_id INTEGER').catch(() => {});
   }
 }
 
+/** Копия локальной базы перед изменением схемы (страховка от потери данных). */
+function backupLocalDb(url) {
+  if (!url.startsWith('file:')) return null;
+  const file = url.replace(/^file:/, '');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const dir = path.join(path.dirname(file), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const dest = path.join(dir, `forum-${stamp}.db`);
+    fs.copyFileSync(file, dest);
+    const keep = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.db'))
+      .sort()
+      .slice(-20); // держим 20 последних копий
+    for (const f of fs.readdirSync(dir)) {
+      if (f.endsWith('.db') && !keep.includes(f)) fs.unlinkSync(path.join(dir, f));
+    }
+    console.log(`  ↳ бэкап базы: data/backups/${path.basename(dest)}`);
+    return dest;
+  } catch (e) {
+    console.warn('[backup]', e.message);
+    return null;
+  }
+}
+
 async function init() {
+  // Проверяем доступность базы. Если Turso указан, но недоступен из этой среды —
+  // сразу уходим на локальный файл, чтобы не сыпать ошибками на каждый запрос.
+  try {
+    await getClient().execute('SELECT 1');
+  } catch (err) {
+    if (isNetworkError(err) && tursoConfigured) {
+      await switchToLocal(err);
+      return init();
+    }
+  }
   // ВАЖНО: у libSQL по умолчанию внешние ключи включены. Включаем их явно
   // и больше не выключаем — целостность данных важнее.
   await getClient().execute('PRAGMA foreign_keys = ON;').catch(() => {});

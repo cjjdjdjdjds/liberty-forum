@@ -1,6 +1,11 @@
 node_modules/
-data/*.db
-data/*.db-*
 *.log
 .DS_Store
+
+# секреты — только локально
+.env
 .env.local
+.env.*.local
+
+# локальная база и бэкапы
+data/

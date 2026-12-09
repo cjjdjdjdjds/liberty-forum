@@ -103,6 +103,12 @@
     <% if (announcement) { %>
       <div class="announce"><span>📣</span><div><%= announcement %></div></div>
     <% } %>
+    <% if (locals.dbFallback) { %>
+      <div class="flash flash-warn">
+        ⚠️ База Turso настроена, но недоступна из этой среды — данные пишутся в локальный файл
+        (<b>data/forum.db</b>) и могут не сохраниться. Проверьте URL/TOKEN и доступ к *.turso.io.
+      </div>
+    <% } %>
     <% if (locals.flash) { %>
       <div class="flash flash-<%= flash.type %>"><%= flash.message %></div>
     <% } %>
