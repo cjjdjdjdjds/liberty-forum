@@ -1,0 +1,8 @@
+{
+  "start": "npm start",
+  "healthcheck": {
+    "path": "/health",
+    "expectStatus": 200
+  },
+  "node": "20"
+}

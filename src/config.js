@@ -2,13 +2,34 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/**
+ * Панели хостинга часто сохраняют значения «как есть»: с кавычками,
+ * пробелами/переводом строки в конце, иногда с префиксом «URL=».
+ * Всё это ломает подключение к Turso — чистим.
+ */
+function cleanEnv(value, { stripSchemePrefix } = {}) {
+  let v = String(value ?? '').trim();
+  // снимаем обрамляющие кавычки (в т.ч. непарные)
+  v = v.replace(/^['"`]+/, '').replace(/['"`]+$/, '').trim();
+  v = v.replace(/\s+/g, '');
+  if (stripSchemePrefix) v = v.replace(/^URL=/i, '').replace(/^TOKEN=/i, '');
+  return v;
+}
+
+const rawUrl = cleanEnv(process.env.URL, { stripSchemePrefix: true });
+const rawToken = cleanEnv(process.env.TOKEN, { stripSchemePrefix: true });
+// 'libsql://' и 'https://' эквивалентны для libSQL-клиента — приводим к libsql
+const normalizedUrl = rawUrl.replace(/^https:\/\//i, 'libsql://').replace(/^wss:\/\//i, 'libsql://');
+
 export const config = {
   siteName: 'Liberty State RP',
   siteTagline: 'Официальный форум проекта',
-  url: process.env.URL || '',
-  token: process.env.TOKEN || '',
-  sessionSecret: process.env.SESSION_SECRET || 'dev-insecure-secret-change-me',
-  port: Number(process.env.PORT || 3000),
+  url: normalizedUrl,
+  token: rawToken,
+  sessionSecret: cleanEnv(process.env.SESSION_SECRET) || 'dev-insecure-secret-change-me',
+  port: Number(cleanEnv(process.env.PORT) || 3000),
+  // хостинг проверяет работоспособность запросом GET / — его нельзя ронять 5xx
+  healthcheckPath: cleanEnv(process.env.HEALTHCHECK_PATH) || '/',
   sessionCookie: 'lsrp_session',
   sessionTtlDays: 30,
   // Локальная SQLite допустима ТОЛЬКО по явному требованию:
@@ -35,9 +56,10 @@ export function isPlaceholder(value) {
 }
 
 export const tursoConfigured =
-  !isPlaceholder(process.env.URL) &&
-  !isPlaceholder(process.env.TOKEN) &&
-  String(process.env.URL).startsWith('libsql');
+  config.url.startsWith('libsql') &&
+  !isPlaceholder(config.url) &&
+  !isPlaceholder(config.token) &&
+  config.token.length >= 20;
 
 /** Локальный файл базы — используется, если Turso не настроен или недоступен */
 export const localDbUrl = `file:${path.resolve('data', 'forum.db')}`;
@@ -79,4 +101,25 @@ export function useLocalFallback(reason) {
   usingFallback = true;
   config.fallbackReason = reason || 'Turso недоступен';
   return true;
+}
+
+/** Диагностика конфигурации без раскрытия секретов (для логов) */
+export function dbDiagnostics() {
+  const urlLooksRight = /^libsql:\/\/[\w.-]+/i.test(config.url);
+  const masked = config.url ? config.url.replace(/(libsql:\/\/[\w-]{0,6})[\w.-]*/i, '$1…') : '(пусто)';
+  return {
+    source: tursoConfigured
+      ? 'turso'
+      : resolvedUrl
+      ? resolvedUrl.startsWith('file:')
+        ? 'local-file'
+        : 'none'
+      : 'none',
+    url: masked,
+    urlLooksRight,
+    tokenPresent: config.token.length > 0,
+    tokenLength: config.token.length,
+    tokenLooksLikeJwt: /^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(config.token),
+    placeholder: isPlaceholder(config.url) || isPlaceholder(config.token),
+  };
 }

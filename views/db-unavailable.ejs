@@ -3,36 +3,40 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>База не подключена · Liberty State RP</title>
+  <title>Настройка базы · Liberty State RP</title>
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
 <div class="bg-glow"></div>
-<div class="container" style="padding:60px 0; max-width:760px">
-  <div class="panel danger-zone">
+<div class="container" style="padding:48px 0; max-width:820px">
+  <div class="panel">
     <h1 style="margin-top:0">🗄 База данных не подключена</h1>
     <p class="muted"><%= reason %></p>
 
-    <h3>Что сделать</h3>
-    <ol class="small" style="line-height:1.9">
-      <li>Откройте файл <code>.env</code> в корне проекта.</li>
-      <li>Впишите реальные значения из Turso:
-        <pre class="code-block">URL="libsql://ваша-база-ваша-орг.turso.io"
-TOKEN="токен-из-Turso"</pre>
+    <h3>Диагностика (без секретов)</h3>
+    <table class="table" style="font-size:13px">
+      <tr><td>URL</td><td><code><%= diag.url %></code></td></tr>
+      <tr><td>URL корректен</td><td><%= diag.urlLooksRight ? '✅ да' : '❌ нет (ожидается libsql://…turso.io)' %></td></tr>
+      <tr><td>TOKEN</td><td><%= diag.tokenPresent ? '✅ есть' : '❌ нет' %><% if (diag.tokenPresent) { %> · похож на JWT: <%= diag.tokenLooksLikeJwt ? '✅' : '❌' %><% } %></td></tr>
+      <tr><td>Похоже на заглушку</td><td><%= diag.placeholder ? '❌ да' : '✅ нет' %></td></tr>
+      <tr><td>Источник</td><td><code><%= diag.source %></code></td></tr>
+    </table>
+
+    <h3>Как исправить</h3>
+    <ol style="line-height:2">
+      <li>В панели хостинга откройте переменные окружения проекта.</li>
+      <li><b>URL</b> — только адрес, без кавычек и без «URL=»:
+        <pre class="code-block">libsql://liberty-forum-cursedd.aws-eu-west-1.turso.io</pre>
       </li>
-      <li>Перезапустите сервер.</li>
-      <li>Проверьте <a href="/health">/health</a> — должно быть <code>"db":"turso"</code>.</li>
+      <li><b>TOKEN</b> — токен базы из Turso (начинается с <code>eyJ…</code>), тоже без кавычек и пробелов.
+        Создать: <code>turso db tokens create liberty-forum</code>.</li>
+      <li>Перезапустите приложение и проверьте <a href="/health">/health</a> — должно быть
+        <code>"dbReady": true</code>.</li>
     </ol>
 
-    <h3>Почему так</h3>
     <p class="small muted">
-      Локальная база отключена по требованию владельца — данные должны жить только в Turso.
-      Если этой среде нет доступа к <code>*.turso.io</code> (сеть/фаервол), форум не сможет работать
-      ни с какой базой: локальная отключена, облачная недоступна.
-    </p>
-    <p class="small muted">
-      Временно разрешить локальный файл можно так: <code>ALLOW_LOCAL_FALLBACK=1</code> в <code>.env</code>
-      (не рекомендуется — данные могут не сохраниться).
+      Нужен локальный файл вместо облака (данные не сохранятся при пересборке):
+      добавьте переменную <code>ALLOW_LOCAL_FALLBACK=1</code>. По умолчанию это выключено.
     </p>
   </div>
 </div>
