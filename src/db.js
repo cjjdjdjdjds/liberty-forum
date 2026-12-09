@@ -7,6 +7,7 @@ import {
   tursoConfigured,
   useLocalFallback,
   localDbUrl,
+  dbDiagnostics,
 } from './config.js';
 import { SCHEMA } from './schema.js';
 import { hashPassword } from './security.js';
@@ -160,19 +161,46 @@ function backupLocalDb(url) {
   }
 }
 
+/** Последняя ошибка инициализации БД (для /health и страницы-заглушки) */
+export const dbState = { ready: false, initError: null };
+
 async function init() {
+  const diag = dbDiagnostics();
   if (!resolvedUrl) {
-    console.warn('[db] База не настроена: локальная отключена, Turso не указан.');
+    dbState.ready = false;
+    dbState.initError =
+      diag.placeholder
+        ? 'URL/TOKEN не заполнены (или остались заглушки из .env.example)'
+        : 'База не сконфигурирована';
+    console.warn('[db] База не настроена:', dbState.initError, JSON.stringify(diag));
     return;
   }
-  // Проверяем доступность базы.
+  console.log('[db] источник:', diag.source, '· url:', diag.url, '· token:', diag.tokenPresent ? `есть (${diag.tokenLength} симв.)` : 'НЕТ');
+  if (diag.source === 'turso') {
+    if (!diag.urlLooksRight) {
+      console.warn('[db] URL выглядит подозрительно — ожидается libsql://<db>-<org>.turso.io');
+    }
+    if (diag.tokenPresent && !diag.tokenLooksLikeJwt) {
+      console.warn('[db] TOKEN не похож на JWT из Turso — проверьте, что скопирован именно токен базы');
+    }
+  }
+
+  // Проверяем доступность базы — но ПАДАТЬ не даём: покажем страницу и /health.
   try {
     await getClient().execute('SELECT 1');
   } catch (err) {
     if (isNetworkError(err) && tursoConfigured) {
-      await switchToLocal(err);
-      return init();
+      const switched = await switchToLocal(err);
+      if (switched) return init();
+      dbState.ready = false;
+      dbState.initError = `Нет соединения с Turso: ${String(err.message).slice(0, 120)}`;
+      console.error('[db] ' + dbState.initError);
+      return;
     }
+    dbState.ready = false;
+    dbState.initError = String(err.message || err).slice(0, 200);
+    console.error('[db] Не удалось инициализировать базу:', dbState.initError);
+    return;
   }
   // ВАЖНО: у libSQL по умолчанию внешние ключи включены. Включаем их явно
   // и больше не выключаем — целостность данных важнее.
@@ -185,8 +213,16 @@ async function init() {
       console.warn('[schema]', String(e.message).slice(0, 160));
     }
   }
-  await migrate();
-  await seedDefaults();
+  try {
+    await migrate();
+    await seedDefaults();
+    dbState.ready = true;
+    dbState.initError = null;
+  } catch (e) {
+    dbState.ready = false;
+    dbState.initError = `Схема не создана: ${String(e.message).slice(0, 160)}`;
+    console.error('[db]', dbState.initError);
+  }
 }
 
 function parsePerms(json) {

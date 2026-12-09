@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { config, isPlaceholder } from './src/config.js';
+import { config, isPlaceholder, dbDiagnostics } from './src/config.js';
 import { dbMode, get, all, ready, run, activeUrl } from './src/db.js';
 import { loadUser, cleanupExpiredSessions, clearSessionCookie } from './src/auth.js';
 import {
@@ -30,6 +30,9 @@ import adminRoutes from './src/routes/admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+
+// Причина, по которой база недоступна (если есть) — показываем на странице.
+let dbUnavailableError = null;
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -97,6 +100,11 @@ function ensureCsrf(req, res, next) {
 /* ---------- Auth ---------- */
 app.use(async (req, res, next) => {
   try {
+    if (dbUnavailableError) {
+      req.currentUser = null;
+      res.locals.me = null;
+      return next();
+    }
     req.ipReal =
       (req.headers['x-forwarded-for'] || '').toString().split(',')[0].trim() ||
       req.socket.remoteAddress ||
@@ -126,59 +134,60 @@ app.use(async (req, res, next) => {
 app.use(ensureCsrf);
 
 /* ---------- Проверка состояния ---------- */
+// ВАЖНО: отвечает ВСЕГДА 200, если процесс жив: панели хостинга считают
+// приложение упавшим, если healthcheck получает 5xx.
 app.get('/health', async (req, res) => {
+  const info = { ok: true, process: 'alive', db: 'unknown', dbReady: false, error: null };
   try {
-    const { activeUrl, getClient } = await import('./src/db.js');
+    const { activeUrl, getClient, dbState } = await import('./src/db.js');
+    const diag = dbDiagnostics();
     const local = String(activeUrl).startsWith('file:');
-    let dbOk = false;
-    let dbError = null;
+    info.db = local ? 'local-file' : activeUrl ? 'turso' : 'not-configured';
+    info.fallback = local && String(config.url).startsWith('libsql');
+    info.config = diag;
     try {
       await getClient().execute('SELECT 1');
-      dbOk = true;
+      info.dbReady = true;
+      info.ok = dbState.ready;
+      if (!dbState.ready) info.error = dbState.initError;
     } catch (e) {
-      dbError = e.code === 'DB_UNAVAILABLE' ? 'not-configured' : String(e.message).slice(0, 120);
+      info.dbReady = false;
+      info.error = e.code === 'DB_UNAVAILABLE' ? dbState.initError || 'not-configured' : String(e.message).slice(0, 160);
     }
-    res.status(dbOk ? 200 : 503).json({
-      ok: dbOk,
-      db: local ? 'local-file' : activeUrl ? 'turso' : 'not-configured',
-      fallback: local && String(config.url).startsWith('libsql'),
-      error: dbError,
-      user: req.currentUser ? req.currentUser.username : null,
-    });
   } catch (e) {
-    res.status(503).json({ ok: false, error: e.message });
+    info.db = 'error';
+    info.error = String(e.message).slice(0, 160);
   }
+  res.json(info);
 });
 
-/* ---------- База не настроена/недоступна ---------- */
-app.use((req, res, next) => {
-  if (req.path === '/health' || req.path.startsWith('/css') || req.path.startsWith('/js')) return next();
-  if (!res.locals.dbUnavailable) return next();
-  res.status(503).render('db-unavailable', {
+/* ---------- База недоступна: страница-инструкция, но НЕ 5xx ---------- */
+function renderDbUnavailable(res, reason) {
+  // 200, а не 503: иначе healthcheck хостинга (GET /) не пропускает деплой
+  return res.status(200).render('db-unavailable', {
     title: 'База не подключена',
-    reason: res.locals.dbUnavailable,
+    reason: reason || 'База данных не настроена.',
+    diag: dbDiagnostics(),
   });
+}
+
+app.use((req, res, next) => {
+  if (!dbUnavailableError) return next();
+  if (req.path === '/health' || req.path.startsWith('/css') || req.path.startsWith('/js')) return next();
+  if (req.method !== 'GET') return next();
+  return renderDbUnavailable(res, dbUnavailableError);
 });
 
 /* ---------- Locals ---------- */
 app.use(async (req, res, next) => {
   try {
+    let settings = {};
     try {
-      await all('SELECT 1 FROM settings LIMIT 1');
+      settings = await getSettings();
     } catch (e) {
-      if (e.code === 'DB_UNAVAILABLE') {
-        res.locals.dbUnavailable =
-          String(config.url).startsWith('libsql') && String(config.token).length > 5
-            ? 'Turso настроен, но недоступен из этой среды (нет соединения с *.turso.io).'
-            : 'База данных не настроена: заполните URL и TOKEN в .env.';
-        return res.status(503).render('db-unavailable', {
-          title: 'База не подключена',
-          reason: res.locals.dbUnavailable,
-        });
-      }
-      throw e;
+      dbUnavailableError = dbUnavailableError || `Ошибка чтения базы: ${String(e.message).slice(0, 120)}`;
+      return renderDbUnavailable(res, dbUnavailableError);
     }
-    const settings = await getSettings();
     res.locals.settings = settings;
     res.locals.siteName = settings.site_name || config.siteName;
     res.locals.siteTagline = settings.site_tagline || config.siteTagline;
@@ -260,32 +269,29 @@ app.use((err, req, res, next) => {
 });
 
 const start = async () => {
+  const diag = dbDiagnostics();
+  console.log('[config] node=' + process.version + ' port=' + config.port);
+  console.log('[config] URL=' + diag.url + ' · TOKEN=' + (diag.tokenPresent ? `есть (${diag.tokenLength} симв.)` : 'НЕТ') + ' · источник=' + diag.source);
+  if (!process.env.PORT) console.log('[config] PORT не задан — использую 3000');
+
   try {
     await ready();
-    await cleanupExpiredSessions();
+    const state = await import('./src/db.js').then((m) => m.dbState).catch(() => null);
+    if (state && !state.ready) dbUnavailableError = state.initError || 'База не готова';
+    await cleanupExpiredSessions().catch(() => {});
     app.listen(config.port, '0.0.0.0', () => {
       console.log(`\n  ⚡ ${config.siteName}`);
-      console.log(`  ➜ http://localhost:${config.port}`);
-      console.log(`  ➜ БД: ${dbMode === 'turso' ? 'Turso (remote)' : 'локальный файл'}`);
-      if (isPlaceholder(process.env.URL) || isPlaceholder(process.env.TOKEN)) {
-        console.log(
-          '  ⚠  В .env стоят заглушки. Проверьте, что сервер работает: другая заглушка URL или TOKEN не пройдёт авторизацию Turso.\n',
-        );
-      }
+      console.log(`  ➜ http://0.0.0.0:${config.port} (healthcheck: GET /)`);
+      console.log(`  ➜ БД: ${dbMode === 'turso' ? 'Turso (remote)' : dbMode === 'local' ? 'локальный файл' : 'НЕ НАСТРОЕНА'}`);
+      if (dbUnavailableError) console.log(`  ⚠  ${dbUnavailableError}`);
     });
   } catch (err) {
-    if (err.code === 'DB_UNAVAILABLE') {
-      // Сервер поднимаем всё равно — чтобы показать понятную страницу и /health,
-      // а не «мёртвое» превью.
-      console.error('\n  ⚠  База недоступна:', err.message);
-      console.error('  ⚠  Сайт будет показывать страницу настройки: /health\n');
-      app.listen(config.port, '0.0.0.0', () => {
-        console.log(`  ➜ http://localhost:${config.port} (без базы)`);
-      });
-      return;
-    }
-    console.error('Не удалось запустить сервер:', err.message);
-    process.exit(1);
+    // НИКОГДА не выходим с ошибкой: контейнер должен жить и отвечать на healthcheck.
+    console.error('\n  ⚠  Ошибка инициализации:', err.message);
+    console.error('  ⚠  Сайт покажет страницу настройки базы.\n');
+    app.listen(config.port, '0.0.0.0', () => {
+      console.log(`  ➜ http://0.0.0.0:${config.port} (без базы, healthcheck: GET /)`);
+    });
   }
 };
 
