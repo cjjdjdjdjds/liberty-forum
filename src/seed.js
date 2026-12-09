@@ -156,6 +156,14 @@ async function main() {
   await ready();
   console.log('Схема готова.');
 
+  // Сид НЕ удаляет данные, но предупреждаем, если база уже наполнена
+  const usersCount = Number((await get('SELECT COUNT(*) c FROM users'))?.c || 0);
+  const topicsCount = Number((await get('SELECT COUNT(*) c FROM topics'))?.c || 0);
+  if (usersCount > 0 || topicsCount > 0) {
+    console.log(`В базе уже есть данные: пользователей ${usersCount}, тем ${topicsCount}.`);
+    console.log('Сид только добавит недостающие демо-записи и ничего не удалит.\n');
+  }
+
   const admin = await userByName(config.defaultAdmin.username);
   if (!admin) throw new Error('Владелец не создан — проверьте seedDefaults');
   console.log(`Владелец: ${admin.username} (id ${admin.id})`);

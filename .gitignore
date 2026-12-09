@@ -1,6 +1,8 @@
 node_modules/
-data/*.db
 data/*.db-*
 *.log
 .DS_Store
 .env.local
+
+# локальные базы и их бэкапы не храним в git
+data/

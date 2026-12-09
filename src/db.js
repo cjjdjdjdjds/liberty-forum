@@ -1,4 +1,6 @@
 import { createClient } from '@libsql/client';
+import fs from 'node:fs';
+import path from 'node:path';
 import { config, resolvedUrl } from './config.js';
 import { SCHEMA } from './schema.js';
 import { hashPassword } from './security.js';
@@ -64,7 +66,35 @@ async function migrate() {
   // Догоняем схему для баз, созданных ранними версиями
   const catCols = await all('PRAGMA table_info(categories)').catch(() => []);
   if (catCols.length && !catCols.some((c) => c.name === 'parent_id')) {
+    backupLocalDb(resolvedUrl);
     await run('ALTER TABLE categories ADD COLUMN parent_id INTEGER').catch(() => {});
+  }
+}
+
+/** Копия локальной базы перед изменением схемы (страховка от потери данных). */
+function backupLocalDb(url) {
+  if (!url.startsWith('file:')) return null;
+  const file = url.replace(/^file:/, '');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const dir = path.join(path.dirname(file), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const dest = path.join(dir, `forum-${stamp}.db`);
+    fs.copyFileSync(file, dest);
+    const keep = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.db'))
+      .sort()
+      .slice(-20); // держим 20 последних копий
+    for (const f of fs.readdirSync(dir)) {
+      if (f.endsWith('.db') && !keep.includes(f)) fs.unlinkSync(path.join(dir, f));
+    }
+    console.log(`  ↳ бэкап базы: data/backups/${path.basename(dest)}`);
+    return dest;
+  } catch (e) {
+    console.warn('[backup]', e.message);
+    return null;
   }
 }
 

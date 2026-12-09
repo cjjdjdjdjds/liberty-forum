@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config, isPlaceholder } from './src/config.js';
 import { dbMode, get, all, ready, run } from './src/db.js';
-import { loadUser, cleanupExpiredSessions } from './src/auth.js';
+import { loadUser, cleanupExpiredSessions, clearSessionCookie } from './src/auth.js';
 import {
   formatDate,
   formatFullDate,
@@ -102,6 +102,10 @@ app.use(async (req, res, next) => {
       req.socket.remoteAddress ||
       '';
     req.currentUser = await loadUser(req);
+    // cookie есть, а сессии в базе нет (пересоздание базы / протух токен) — чистим
+    if (!req.currentUser && String(req.headers.cookie || '').includes(config.sessionCookie + '=')) {
+      clearSessionCookie(res);
+    }
     if (req.currentUser) {
       res.locals.me = req.currentUser;
       await run(`UPDATE users SET last_seen = datetime('now'), last_ip = ? WHERE id = ?`, [
