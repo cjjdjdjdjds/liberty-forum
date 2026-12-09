@@ -11,6 +11,9 @@ export const config = {
   port: Number(process.env.PORT || 3000),
   sessionCookie: 'lsrp_session',
   sessionTtlDays: 30,
+  // Локальная SQLite допустима ТОЛЬКО по явному требованию:
+  //   URL="file:./data/forum.db"  либо  ALLOW_LOCAL_FALLBACK=1
+  allowLocalFallback: process.env.ALLOW_LOCAL_FALLBACK === '1',
   defaultAdmin: {
     username: 'Cursed_Pharaon',
     password: 'lokaloka1472',
@@ -56,17 +59,24 @@ export let usingFallback = false;
 if (tursoConfigured) {
   resolvedUrl = config.url;
 } else if (String(config.url).startsWith('file:')) {
+  // явно указан локальный файл — значит пользователь сам так решил
   resolvedUrl = config.url;
-} else {
+} else if (config.allowLocalFallback) {
   ensureDataDir();
   resolvedUrl = localDbUrl;
   usingFallback = true;
+} else {
+  // база не настроена и локальная запрещена — покажем страницу настройки
+  resolvedUrl = '';
+  config.notConfigured = true;
 }
 
-/** Переключиться на локальную базу (вызывается, если Turso не отвечает) */
+/** Переключиться на локальную базу (только если это разрешено явно) */
 export function useLocalFallback(reason) {
+  if (!config.allowLocalFallback) return false;
   ensureDataDir();
   resolvedUrl = localDbUrl;
   usingFallback = true;
   config.fallbackReason = reason || 'Turso недоступен';
+  return true;
 }
