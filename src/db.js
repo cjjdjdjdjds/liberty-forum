@@ -25,16 +25,52 @@ export async function ready() {
   return readyPromise;
 }
 
-export const all = async (sql, args = []) => (await getClient().execute({ sql, args })).rows;
+export class ForeignKeyError extends Error {
+  constructor(message = 'Связанная запись не найдена или уже удалена') {
+    super(message);
+    this.name = 'ForeignKeyError';
+    this.code = 'FK';
+  }
+}
+
+function wrapFk(err) {
+  const msg = String(err?.message || '');
+  if (msg.includes('FOREIGN KEY constraint failed')) return new ForeignKeyError();
+  return err;
+}
+
+export const all = async (sql, args = []) => {
+  try {
+    return (await getClient().execute({ sql, args })).rows;
+  } catch (err) {
+    throw wrapFk(err);
+  }
+};
 export const get = async (sql, args = []) => (await all(sql, args))[0] || null;
-export const run = async (sql, args = []) => getClient().execute({ sql, args });
+export const run = async (sql, args = []) => {
+  try {
+    return await getClient().execute({ sql, args });
+  } catch (err) {
+    throw wrapFk(err);
+  }
+};
 export const lastId = async (res) => Number(res.lastInsertRowid);
 
 export async function batch(statements) {
   return getClient().batch(statements, 'write');
 }
 
+async function migrate() {
+  // Догоняем схему для баз, созданных ранними версиями
+  const catCols = await all('PRAGMA table_info(categories)').catch(() => []);
+  if (catCols.length && !catCols.some((c) => c.name === 'parent_id')) {
+    await run('ALTER TABLE categories ADD COLUMN parent_id INTEGER').catch(() => {});
+  }
+}
+
 async function init() {
+  // ВАЖНО: у libSQL по умолчанию внешние ключи включены. Включаем их явно
+  // и больше не выключаем — целостность данных важнее.
   await getClient().execute('PRAGMA foreign_keys = ON;').catch(() => {});
   // создаём схему последовательно
   for (const stmt of SCHEMA) {
@@ -44,6 +80,7 @@ async function init() {
       console.warn('[schema]', String(e.message).slice(0, 160));
     }
   }
+  await migrate();
   await seedDefaults();
 }
 

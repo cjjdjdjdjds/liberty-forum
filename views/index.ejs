@@ -30,15 +30,20 @@
 </div>
 
 <% categories.forEach(cat => { %>
-  <div class="cat-block" style="--cat:<%= cat.color %>">
+  <div class="cat-block <%= cat.depth > 0 ? 'nested' : '' %>" style="--cat:<%= cat.color %>;--depth:<%= cat.depth %>">
     <div class="cat-head">
-      <a class="cat-title" href="/c/<%= cat.slug %>"><span class="cat-icon"><%= cat.icon || '💬' %></span><%= cat.name %></a>
+      <a class="cat-title" href="/c/<%= cat.slug %>">
+        <span class="cat-icon"><%= cat.icon || '💬' %></span><%= cat.name %>
+      </a>
       <p><%= cat.description %></p>
-      <div class="cat-meta"><%= cat.topicsCount %> тем · <%= cat.postsCount %> ответов</div>
+      <div class="cat-meta">
+        <%= cat.ownTopics %> тем<% if (cat.topicsCount > cat.ownTopics) { %> <span class="muted">(с подразделами <%= cat.topicsCount %>)</span><% } %>
+        · <%= cat.postsCount %> ответов
+      </div>
     </div>
     <div class="cat-topics">
       <% if (!cat.topicsPreview.length) { %>
-        <div class="empty small">Пока нет тем — станьте первым!</div>
+        <div class="empty small">Пока нет тем<%= cat.depth === 0 ? ' — станьте первым!' : '' %></div>
       <% } %>
       <% cat.topicsPreview.forEach(t => { %>
         <a class="mini-topic" href="/t/<%= t.id %>-<%= t.slug %>">

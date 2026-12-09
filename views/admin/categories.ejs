@@ -2,17 +2,44 @@
 <%- include('../partials/admin-nav') %>
 
 <h2 class="page-title">Разделы форума</h2>
+<p class="muted small">
+  Разделы можно вкладывать друг в друга без ограничения глубины:
+  <b>Фракции → Гос. фракции → Полиция → темы</b>. Выберите «Родительский раздел» при создании
+  или измените его в карточке раздела.
+</p>
 
 <% if (can('category.create')) { %>
 <div class="panel">
   <h3>＋ Новый раздел</h3>
   <form method="post" action="/admin/categories" class="form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="form-row two">
+      <label class="field">
+        <span>Родительский раздел</span>
+        <select name="parent_id">
+          <option value="">— корневой раздел —</option>
+          <% categories
+               .slice()
+               .sort((a, b) => (a.position || 0) - (b.position || 0) || a.id - b.id)
+               .forEach(() => {}) %>
+          <% (function walk(nodes) { %>
+            <% nodes.forEach(n => { %>
+              <option value="<%= n.id %>"><%= '— '.repeat(n.depth) %><%= n.name %></option>
+              <% walk(n.children) %>
+            <% }) %>
+          <% })(tree) %>
+        </select>
+      </label>
+      <label class="field">
+        <span>Название</span>
+        <input type="text" name="name" required placeholder="Полиция">
+      </label>
+    </div>
     <div class="form-row four">
-      <label class="field"><span>Название</span><input type="text" name="name" required placeholder="Новости"></label>
       <label class="field"><span>Иконка</span><input type="text" name="icon" value="💬" maxlength="4"></label>
       <label class="field"><span>Цвет</span><input type="color" name="color" value="#3b82f6"></label>
-      <label class="field"><span>Позиция</span><input type="number" name="position" value="10"></label>
+      <label class="field"><span>Позиция <small class="muted">(пусто = в конец)</small></span><input type="number" name="position" placeholder="авто"></label>
+      <label class="field"><span>Slug <small class="muted">(необязательно)</small></span><input type="text" name="slug" placeholder="police"></label>
     </div>
     <label class="field"><span>Описание</span><input type="text" name="description" placeholder="О чём раздел"></label>
     <button class="btn btn-primary">Создать раздел</button>
@@ -20,32 +47,91 @@
 </div>
 <% } %>
 
-<div class="roles-list">
-  <% categories.forEach(c => { %>
-    <div class="panel cat-admin" style="--c:<%= c.color %>">
-      <form method="post" action="/admin/categories/<%= c.id %>" class="form">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <div class="form-row four">
-          <label class="field"><span>Название</span><input type="text" name="name" value="<%= c.name %>"></label>
-          <label class="field"><span>Иконка</span><input type="text" name="icon" value="<%= c.icon %>" maxlength="4"></label>
-          <label class="field"><span>Цвет</span><input type="color" name="color" value="<%= c.color %>"></label>
-          <label class="field"><span>Позиция</span><input type="number" name="position" value="<%= c.position %>"></label>
+<div class="tree">
+  <% (function walk(nodes) { %>
+    <% nodes.forEach(c => { %>
+      <div class="tree-node" style="--cat:<%= c.color %>;--depth:<%= c.depth %>">
+        <div class="tree-row">
+          <span class="tree-branch"><%= c.depth ? '└' : '' %></span>
+          <span class="cat-icon sm"><%= c.icon || '💬' %></span>
+          <div class="tree-main">
+            <a class="tree-name" href="/c/<%= c.slug %>"><%= c.name %></a>
+            <span class="muted tiny">/<%= c.slug %> · позиция <%= c.position %> · тем: <%= counts[c.id]?.topics || 0 %></span>
+          </div>
+          <div class="tree-actions">
+            <% if (can('category.edit')) { %>
+              <a class="btn btn-sm btn-ghost" href="/admin/categories?edit=<%= c.id %>">Изменить</a>
+            <% } %>
+            <% if (can('category.create')) { %>
+              <a class="btn btn-sm btn-ghost" href="#" data-parent-pick="<%= c.id %>">＋ Подраздел</a>
+            <% } %>
+          </div>
         </div>
-        <label class="field"><span>Описание</span><input type="text" name="description" value="<%= c.description %>"></label>
-        <div class="inline">
-          <button class="btn btn-sm btn-primary">Сохранить</button>
-          <a class="muted small" href="/c/<%= c.slug %>">открыть раздел →</a>
-          <span class="muted small">тем: <%= c.topics %> · slug: <%= c.slug %></span>
-        </div>
-      </form>
-      <% if (can('category.delete')) { %>
-        <form method="post" action="/admin/categories/<%= c.id %>/delete" class="inline" data-confirm="Удалить раздел «<%= c.name %>»?">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="btn btn-sm btn-danger">Удалить</button>
-        </form>
-      <% } %>
-    </div>
-  <% }) %>
+
+        <% if (editId === c.id) { %>
+          <form method="post" action="/admin/categories/<%= c.id %>" class="form tree-edit">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div class="form-row four">
+              <label class="field"><span>Название</span><input type="text" name="name" value="<%= c.name %>"></label>
+              <label class="field"><span>Иконка</span><input type="text" name="icon" value="<%= c.icon %>" maxlength="4"></label>
+              <label class="field"><span>Цвет</span><input type="color" name="color" value="<%= c.color %>"></label>
+              <label class="field"><span>Позиция</span><input type="number" name="position" value="<%= c.position %>"></label>
+            </div>
+            <div class="form-row two">
+              <label class="field">
+                <span>Родительский раздел</span>
+                <select name="parent_id">
+                  <option value="">— корневой раздел —</option>
+                  <% (function walkOpts(list, depth) { %>
+                    <% list.forEach(n => { %>
+                      <% if (n.id !== c.id) { %>
+                        <option value="<%= n.id %>" <%= n.id === c.parent_id ? 'selected' : '' %>><%= '— '.repeat(depth) %><%= n.name %></option>
+                      <% } %>
+                      <% walkOpts(n.children, depth + 1) %>
+                    <% }) %>
+                  <% })(tree, 0) %>
+                </select>
+              </label>
+              <label class="field"><span>Slug</span><input type="text" name="slug" value="<%= c.slug %>"></label>
+            </div>
+            <label class="field"><span>Описание</span><input type="text" name="description" value="<%= c.description %>"></label>
+            <label class="check">
+              <input type="checkbox" name="is_archived" value="1" <%= c.is_archived ? 'checked' : '' %>>
+              <span>Архив (скрыть из активных обсуждений)</span>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary btn-sm">Сохранить</button>
+              <a class="btn btn-ghost btn-sm" href="/admin/categories">Отмена</a>
+            </div>
+          </form>
+
+          <% if (can('category.delete')) { %>
+            <form method="post" action="/admin/categories/<%= c.id %>/delete" class="form delete-form" data-confirm="Удалить раздел «<%= c.name %>»?">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label class="field">
+                <span>Куда перенести темы при удалении <small class="muted">(иначе удаление заблокировано, если есть темы)</small></span>
+                <select name="move_to">
+                  <option value="">— не переносить —</option>
+                  <% (function walkOpts2(list, depth) { %>
+                    <% list.forEach(n => { %>
+                      <% if (n.id !== c.id) { %>
+                        <option value="<%= n.id %>"><%= '— '.repeat(depth) %><%= n.name %></option>
+                      <% } %>
+                      <% walkOpts2(n.children, depth + 1) %>
+                    <% }) %>
+                  <% })(tree, 0) %>
+                </select>
+              </label>
+              <button class="btn btn-danger btn-sm">Удалить раздел</button>
+            </form>
+          <% } %>
+        <% } %>
+      </div>
+      <% walk(c.children) %>
+    <% }) %>
+  <% })(tree) %>
 </div>
+
+<% if (!tree.length) { %><div class="empty">Разделов пока нет.</div><% } %>
 
 <%- include('../partials/footer') %>

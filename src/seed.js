@@ -5,6 +5,7 @@
 import { get, run, ready, all } from './db.js';
 import { hashPassword } from './security.js';
 import { config } from './config.js';
+import { slugify } from './helpers.js';
 
 const DEMO_USERS = [
   { name: 'Sheriff_Cole', role: 'Модератор', bio: 'Шериф округа Либерти. Следим за порядком.', color: '#3b82f6' },
@@ -77,6 +78,80 @@ async function userByName(name) {
   return get('SELECT * FROM users WHERE username_lower = ?', [name.toLowerCase()]);
 }
 
+/** Иерархия разделов: Фракции → Гос. фракции → Полиция */
+const HIERARCHY = [
+  {
+    name: 'Фракции',
+    icon: '🏛️',
+    color: '#6366f1',
+    description: 'Все фракции штата — государственные и криминальные',
+    position: 6,
+    children: [
+      {
+        name: 'Государственные фракции',
+        icon: '🛡️',
+        color: '#3b82f6',
+        description: 'Полиция, EMS, мэрия и другие службы',
+        position: 1,
+        children: [
+          {
+            name: 'Полиция',
+            icon: '🚔',
+            color: '#2563eb',
+            description: 'LSPD — приём в академию, отчёты, рапорты',
+            position: 1,
+          },
+          {
+            name: 'EMS',
+            icon: '🚑',
+            color: '#22c55e',
+            description: 'Медицинская служба штата',
+            position: 2,
+          },
+        ],
+      },
+      {
+        name: 'Криминальные фракции',
+        icon: '💀',
+        color: '#a855f7',
+        description: 'Банды и мафии Лос-Сантоса',
+        position: 2,
+        children: [
+          { name: 'Банды', icon: '🔫', color: '#ef4444', description: 'Уличные банды' },
+        ],
+      },
+    ],
+  },
+];
+
+async function ensureCategoryNode(node, parentId) {
+  let row = await get('SELECT * FROM categories WHERE name = ? AND COALESCE(parent_id, 0) = ?', [
+    node.name,
+    parentId || 0,
+  ]);
+  if (!row) {
+    let slug = slugify(node.name).slice(0, 50);
+    let base = slug;
+    let i = 1;
+    while (await get('SELECT id FROM categories WHERE slug = ?', [slug])) slug = `${base}-${i++}`;
+    const res = await run(
+      'INSERT INTO categories (name, slug, description, icon, color, position, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        node.name,
+        slug,
+        node.description || '',
+        node.icon || '💬',
+        node.color || '#3b82f6',
+        node.position || 0,
+        parentId || null,
+      ],
+    );
+    row = { id: Number(res.lastInsertRowid) };
+    console.log(`  + раздел «${node.name}»${parentId ? ` (в #${parentId})` : ''}`);
+  }
+  for (const child of node.children || []) await ensureCategoryNode(child, row.id);
+}
+
 async function main() {
   await ready();
   console.log('Схема готова.');
@@ -112,6 +187,10 @@ async function main() {
     created.push(existing.id);
   }
 
+  // Вложенные разделы-примеры
+  console.log('Иерархия разделов:');
+  for (const node of HIERARCHY) await ensureCategoryNode(node, null);
+
   const cats = Object.fromEntries((await all('SELECT * FROM categories')).map((c) => [c.slug, c]));
   const prefixes = Object.fromEntries((await all('SELECT * FROM prefixes')).map((p) => [p.name, p]));
 
@@ -124,11 +203,7 @@ async function main() {
     }
     const cat = cats[t.cat];
     if (!cat) continue;
-    const slug = t.title
-      .toLowerCase()
-      .replace(/[^a-zа-я0-9]+/gi, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60);
+    const slug = slugify(t.title).slice(0, 60);
     const authorId = created[(t.author % (created.length - 1)) + 1] || admin.id;
     const res = await run(
       `INSERT INTO topics (category_id, author_id, prefix_id, title, slug, body, is_pinned, last_reply_at, last_reply_user_id)

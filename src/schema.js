@@ -23,7 +23,7 @@ export const SCHEMA = [
     username_lower TEXT NOT NULL UNIQUE,
     email TEXT,
     password_hash TEXT NOT NULL,
-    role_id INTEGER,
+    role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL,
     secondary_roles TEXT DEFAULT '[]',
     is_superadmin INTEGER DEFAULT 0,
     is_banned INTEGER DEFAULT 0,
@@ -63,7 +63,7 @@ export const SCHEMA = [
     icon TEXT DEFAULT '💬',
     color TEXT DEFAULT '#3b82f6',
     position INTEGER DEFAULT 0,
-    parent_id INTEGER,
+    parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     is_private INTEGER DEFAULT 0,
     min_role_priority INTEGER DEFAULT 0,
     is_archived INTEGER DEFAULT 0,
@@ -101,8 +101,8 @@ export const SCHEMA = [
     edited_at TEXT,
     edited_by INTEGER,
     created_at TEXT DEFAULT (datetime('now')),
-    FOREIGN KEY(category_id) REFERENCES categories(id),
-    FOREIGN KEY(author_id) REFERENCES users(id)
+    FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE SET NULL,
+    FOREIGN KEY(author_id) REFERENCES users(id) ON DELETE CASCADE
   );`,
 
   `CREATE TABLE IF NOT EXISTS posts (
@@ -115,7 +115,7 @@ export const SCHEMA = [
     edited_by INTEGER,
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY(topic_id) REFERENCES topics(id) ON DELETE CASCADE,
-    FOREIGN KEY(author_id) REFERENCES users(id)
+    FOREIGN KEY(author_id) REFERENCES users(id) ON DELETE CASCADE
   );`,
 
   `CREATE TABLE IF NOT EXISTS bans (
@@ -177,6 +177,7 @@ export const SCHEMA = [
   );`,
 
   `CREATE INDEX IF NOT EXISTS idx_topics_cat ON topics(category_id, is_deleted, is_pinned DESC, last_reply_at DESC);`,
+  `CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id);`,
   `CREATE INDEX IF NOT EXISTS idx_posts_topic ON posts(topic_id, is_deleted);`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);`,
   `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);`,

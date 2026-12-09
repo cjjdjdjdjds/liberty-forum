@@ -3,6 +3,7 @@ import { all, get, normalizeRole, run } from '../db.js';
 import { hasPerm, PERMISSION_KEYS, PERMISSIONS } from '../permissions.js';
 import { hashPassword } from '../security.js';
 import { logAction, notify, setSetting, slugify, formatFullDate, isBanned } from '../helpers.js';
+import { buildCategoryTree, flattenTree, canSetParent, descendantIds } from '../categories.js';
 
 const router = Router();
 
@@ -429,6 +430,10 @@ router.post('/admin/users/:id/delete', guard('user.delete'), async (req, res, ne
       return res.redirectFlash(`/admin/users/${user.id}`, 'error', 'Этого пользователя удалить нельзя.');
     }
     await run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+    await run('DELETE FROM notifications WHERE user_id = ?', [user.id]);
+    await run('DELETE FROM user_notes WHERE user_id = ?', [user.id]);
+    await run('DELETE FROM warnings WHERE user_id = ?', [user.id]);
+    await run('DELETE FROM bans WHERE user_id = ?', [user.id]);
     await run('DELETE FROM users WHERE id = ?', [user.id]);
     await logAction(req.currentUser.id, 'user.delete', `Удалён ${user.username}`, req.ipReal);
     res.redirectFlash('/admin/users', 'success', 'Пользователь удалён.');
@@ -437,14 +442,35 @@ router.post('/admin/users/:id/delete', guard('user.delete'), async (req, res, ne
   }
 });
 
-/* ================= Категории ================= */
+/* ================= Категории (с вложенностью) ================= */
+async function categoryAdminData() {
+  const rows = await all('SELECT * FROM categories ORDER BY position, id');
+  const tree = buildCategoryTree(rows);
+  const flat = flattenTree(tree);
+  const counts = Object.fromEntries(
+    (
+      await all(
+        `SELECT c.id,
+                (SELECT COUNT(*) FROM topics t WHERE t.category_id = c.id AND t.is_deleted = 0) topics,
+                (SELECT COUNT(*) FROM topics t WHERE t.category_id = c.id) topics_all
+         FROM categories c`,
+      )
+    ).map((r) => [r.id, { topics: Number(r.topics || 0), topicsAll: Number(r.topics_all || 0) }]),
+  );
+  return { rows, tree, flat, counts };
+}
+
 router.get('/admin/categories', guard('admin.panel'), async (req, res, next) => {
   try {
-    const categories = await all(
-      `SELECT c.*, (SELECT COUNT(*) FROM topics t WHERE t.category_id = c.id AND t.is_deleted = 0) topics
-       FROM categories c ORDER BY c.position, c.id`,
-    );
-    res.render('admin/categories', { title: 'Разделы', categories });
+    const { rows, tree, counts } = await categoryAdminData();
+    res.render('admin/categories', {
+      title: 'Разделы',
+      categories: rows,
+      tree,
+      counts,
+      error: null,
+      editId: req.query.edit ? Number(req.query.edit) : null,
+    });
   } catch (err) {
     next(err);
   }
@@ -454,22 +480,41 @@ router.post('/admin/categories', guard('category.create'), async (req, res, next
   try {
     const name = String(req.body.name || '').trim();
     if (name.length < 2) return res.redirectFlash('/admin/categories', 'error', 'Название слишком короткое.');
-    let slug = slugify(req.body.slug || name);
+    const parentId = req.body.parent_id ? Number(req.body.parent_id) : null;
+    const { rows } = await categoryAdminData();
+    if (parentId && !rows.some((r) => r.id === parentId)) {
+      return res.redirectFlash('/admin/categories', 'error', 'Родительский раздел не найден.');
+    }
+    let slug = slugify(req.body.slug || name) || 'section';
     let n = 1;
-    while (await get('SELECT id FROM categories WHERE slug = ?', [slug])) slug = `${slugify(req.body.slug || name)}-${n++}`;
-    await run(
-      `INSERT INTO categories (name, slug, description, icon, color, position) VALUES (?, ?, ?, ?, ?, ?)`,
+    const base = slug;
+    while (await get('SELECT id FROM categories WHERE slug = ?', [slug])) slug = `${base}-${n++}`;
+    const res2 = await run(
+      `INSERT INTO categories (name, slug, description, icon, color, position, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         name,
         slug,
         String(req.body.description || ''),
         String(req.body.icon || '💬').slice(0, 8),
         /^#[0-9a-fA-F]{6}$/.test(req.body.color) ? req.body.color : '#3b82f6',
-        Number(req.body.position) || 0,
+        // новые разделы ставим в конец, если позиция не задана
+        req.body.position === '' || req.body.position === undefined
+          ? (rows.reduce((m, r) => Math.max(m, r.position || 0), 0) || 0) + 1
+          : Number(req.body.position) || 0,
+        parentId,
       ],
     );
-    await logAction(req.currentUser.id, 'category.create', `Создан раздел «${name}»`, req.ipReal);
-    res.redirectFlash('/admin/categories', 'success', 'Раздел создан.');
+    await logAction(
+      req.currentUser.id,
+      'category.create',
+      `Создан раздел «${name}»${parentId ? ` в #${parentId}` : ''}`,
+      req.ipReal,
+    );
+    res.redirectFlash(
+      '/admin/categories',
+      'success',
+      parentId ? 'Подраздел создан.' : 'Раздел создан.',
+    );
   } catch (err) {
     next(err);
   }
@@ -479,18 +524,39 @@ router.post('/admin/categories/:id', guard('category.edit'), async (req, res, ne
   try {
     const cat = await get('SELECT * FROM categories WHERE id = ?', [req.params.id]);
     if (!cat) return next();
+    const { rows } = await categoryAdminData();
+    const parentId = req.body.parent_id ? Number(req.body.parent_id) : null;
+    const check = canSetParent(rows, cat.id, parentId);
+    if (!check.ok) return res.redirectFlash('/admin/categories', 'error', check.error);
+
+    // slug можно менять (с проверкой уникальности)
+    let slug = cat.slug;
+    const wanted = String(req.body.slug || '').trim();
+    if (wanted && slugify(wanted) !== cat.slug) {
+      let candidate = slugify(wanted) || cat.slug;
+      const base = candidate;
+      let n = 1;
+      while (await get('SELECT id FROM categories WHERE slug = ? AND id != ?', [candidate, cat.id])) {
+        candidate = `${base}-${n++}`;
+      }
+      slug = candidate;
+    }
+
     await run(
-      `UPDATE categories SET name = ?, description = ?, icon = ?, color = ?, position = ?, is_archived = ? WHERE id = ?`,
+      `UPDATE categories SET name = ?, slug = ?, description = ?, icon = ?, color = ?, position = ?, parent_id = ?, is_archived = ? WHERE id = ?`,
       [
         String(req.body.name || cat.name).trim(),
+        slug,
         String(req.body.description || ''),
         String(req.body.icon || cat.icon).slice(0, 8),
         /^#[0-9a-fA-F]{6}$/.test(req.body.color) ? req.body.color : cat.color,
         Number(req.body.position) || 0,
+        parentId,
         req.body.is_archived ? 1 : 0,
         cat.id,
       ],
     );
+    await logAction(req.currentUser.id, 'category.edit', `Изменён раздел «${cat.name}»`, req.ipReal);
     res.redirectFlash('/admin/categories', 'success', 'Раздел обновлён.');
   } catch (err) {
     next(err);
@@ -501,11 +567,37 @@ router.post('/admin/categories/:id/delete', guard('category.delete'), async (req
   try {
     const cat = await get('SELECT * FROM categories WHERE id = ?', [req.params.id]);
     if (!cat) return next();
-    const cnt = Number((await get('SELECT COUNT(*) c FROM topics WHERE category_id = ?', [cat.id]))?.c || 0);
-    if (cnt > 0) {
-      return res.redirectFlash('/admin/categories', 'error', `В разделе ${cnt} тем — сначала переместите или удалите их.`);
+    const { rows, counts } = await categoryAdminData();
+    const kids = rows.filter((r) => r.parent_id === cat.id);
+    const topicsHere = counts[cat.id]?.topicsAll || 0;
+
+    // Перенос в другой раздел (если указан)
+    const moveTo = req.body.move_to ? Number(req.body.move_to) : null;
+    if (moveTo) {
+      if (!rows.some((r) => r.id === moveTo) || descendantIds(rows, cat.id).has(moveTo)) {
+        return res.redirectFlash('/admin/categories', 'error', 'Нельзя перенести темы в этот раздел.');
+      }
+      await run('UPDATE topics SET category_id = ? WHERE category_id = ?', [moveTo, cat.id]);
+      // подразделы тоже переносим, чтобы не потерять структуру
+      for (const k of kids) {
+        await run('UPDATE categories SET parent_id = ? WHERE id = ?', [moveTo, k.id]);
+      }
+      await run('DELETE FROM categories WHERE id = ?', [cat.id]);
+      await logAction(req.currentUser.id, 'category.delete', `Раздел «${cat.name}» удалён, темы перенесены`, req.ipReal);
+      return res.redirectFlash('/admin/categories', 'success', 'Раздел удалён, темы и подразделы перенесены.');
     }
+
+    if (topicsHere > 0) {
+      return res.redirectFlash(
+        '/admin/categories',
+        'error',
+        `В разделе ${topicsHere} тем (с подразделами). Выберите, куда перенести темы, или удалите их.`,
+      );
+    }
+    // подразделы поднимаем на уровень выше, чтобы не потерять ветку
+    for (const k of kids) await run('UPDATE categories SET parent_id = ? WHERE id = ?', [cat.parent_id || null, k.id]);
     await run('DELETE FROM categories WHERE id = ?', [cat.id]);
+    await logAction(req.currentUser.id, 'category.delete', `Удалён раздел «${cat.name}»`, req.ipReal);
     res.redirectFlash('/admin/categories', 'success', 'Раздел удалён.');
   } catch (err) {
     next(err);

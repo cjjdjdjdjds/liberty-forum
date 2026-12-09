@@ -143,6 +143,21 @@
     });
   });
 
+  /* «＋ Подраздел» — заполняет родителя в форме создания */
+  document.querySelectorAll('[data-parent-pick]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      e.preventDefault();
+      const id = link.dataset.parentPick;
+      const form = document.querySelector('form[action="/admin/categories"]');
+      if (!form) return;
+      const select = form.querySelector('select[name="parent_id"]');
+      if (select) select.value = id;
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const nameInput = form.querySelector('input[name="name"]');
+      if (nameInput) nameInput.focus();
+    });
+  });
+
   /* Плавное появление flash */
   document.querySelectorAll('.flash').forEach(function (el) {
     setTimeout(function () {

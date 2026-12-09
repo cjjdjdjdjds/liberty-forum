@@ -13,7 +13,7 @@
           <span>Раздел</span>
           <select name="category_id">
             <% categories.forEach(c => { %>
-              <option value="<%= c.id %>" <%= c.id === topic.category_id ? 'selected' : '' %>><%= c.icon %> <%= c.name %></option>
+              <option value="<%= c.id %>" <%= c.id === topic.category_id ? 'selected' : '' %>><%= c.label || c.name %></option>
             <% }) %>
           </select>
         </label>
