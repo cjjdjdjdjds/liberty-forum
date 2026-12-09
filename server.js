@@ -125,9 +125,59 @@ app.use(async (req, res, next) => {
 
 app.use(ensureCsrf);
 
+/* ---------- Проверка состояния ---------- */
+app.get('/health', async (req, res) => {
+  try {
+    const { activeUrl, getClient } = await import('./src/db.js');
+    const local = String(activeUrl).startsWith('file:');
+    let dbOk = false;
+    let dbError = null;
+    try {
+      await getClient().execute('SELECT 1');
+      dbOk = true;
+    } catch (e) {
+      dbError = e.code === 'DB_UNAVAILABLE' ? 'not-configured' : String(e.message).slice(0, 120);
+    }
+    res.status(dbOk ? 200 : 503).json({
+      ok: dbOk,
+      db: local ? 'local-file' : activeUrl ? 'turso' : 'not-configured',
+      fallback: local && String(config.url).startsWith('libsql'),
+      error: dbError,
+      user: req.currentUser ? req.currentUser.username : null,
+    });
+  } catch (e) {
+    res.status(503).json({ ok: false, error: e.message });
+  }
+});
+
+/* ---------- База не настроена/недоступна ---------- */
+app.use((req, res, next) => {
+  if (req.path === '/health' || req.path.startsWith('/css') || req.path.startsWith('/js')) return next();
+  if (!res.locals.dbUnavailable) return next();
+  res.status(503).render('db-unavailable', {
+    title: 'База не подключена',
+    reason: res.locals.dbUnavailable,
+  });
+});
+
 /* ---------- Locals ---------- */
 app.use(async (req, res, next) => {
   try {
+    try {
+      await all('SELECT 1 FROM settings LIMIT 1');
+    } catch (e) {
+      if (e.code === 'DB_UNAVAILABLE') {
+        res.locals.dbUnavailable =
+          String(config.url).startsWith('libsql') && String(config.token).length > 5
+            ? 'Turso настроен, но недоступен из этой среды (нет соединения с *.turso.io).'
+            : 'База данных не настроена: заполните URL и TOKEN в .env.';
+        return res.status(503).render('db-unavailable', {
+          title: 'База не подключена',
+          reason: res.locals.dbUnavailable,
+        });
+      }
+      throw e;
+    }
     const settings = await getSettings();
     res.locals.settings = settings;
     res.locals.siteName = settings.site_name || config.siteName;
@@ -147,7 +197,7 @@ app.use(async (req, res, next) => {
     res.locals.query = req.query;
     res.locals.unreadCount = 0;
     res.locals.myRoles = req.currentUser?.roles || [];
-    const cats = await all('SELECT * FROM categories ORDER BY position, id');
+    const cats = (await all('SELECT * FROM categories ORDER BY position, id')) || [];
     res.locals.navCategories = cats;
     res.locals.navTree = buildCategoryTree(cats);
     res.locals.registrationOpen = (settings.registration_open || '1') === '1';
@@ -165,22 +215,6 @@ app.use(async (req, res, next) => {
     next();
   } catch (err) {
     next(err);
-  }
-});
-
-app.get('/health', async (req, res) => {
-  try {
-    const { activeUrl } = await import('./src/db.js');
-    const local = String(activeUrl).startsWith('file:');
-    res.json({
-      ok: true,
-      db: local ? 'local-file' : 'turso',
-      // настройки Turso есть, но фактически используется локальный файл => облако недоступно
-      fallback: local && String(config.url).startsWith('libsql'),
-      user: req.currentUser ? req.currentUser.username : null,
-    });
-  } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
   }
 });
 
@@ -240,6 +274,16 @@ const start = async () => {
       }
     });
   } catch (err) {
+    if (err.code === 'DB_UNAVAILABLE') {
+      // Сервер поднимаем всё равно — чтобы показать понятную страницу и /health,
+      // а не «мёртвое» превью.
+      console.error('\n  ⚠  База недоступна:', err.message);
+      console.error('  ⚠  Сайт будет показывать страницу настройки: /health\n');
+      app.listen(config.port, '0.0.0.0', () => {
+        console.log(`  ➜ http://localhost:${config.port} (без базы)`);
+      });
+      return;
+    }
     console.error('Не удалось запустить сервер:', err.message);
     process.exit(1);
   }

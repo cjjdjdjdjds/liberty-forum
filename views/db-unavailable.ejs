@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>База не подключена · Liberty State RP</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="container" style="padding:60px 0; max-width:760px">
+  <div class="panel danger-zone">
+    <h1 style="margin-top:0">🗄 База данных не подключена</h1>
+    <p class="muted"><%= reason %></p>
+
+    <h3>Что сделать</h3>
+    <ol class="small" style="line-height:1.9">
+      <li>Откройте файл <code>.env</code> в корне проекта.</li>
+      <li>Впишите реальные значения из Turso:
+        <pre class="code-block">URL="libsql://ваша-база-ваша-орг.turso.io"
+TOKEN="токен-из-Turso"</pre>
+      </li>
+      <li>Перезапустите сервер.</li>
+      <li>Проверьте <a href="/health">/health</a> — должно быть <code>"db":"turso"</code>.</li>
+    </ol>
+
+    <h3>Почему так</h3>
+    <p class="small muted">
+      Локальная база отключена по требованию владельца — данные должны жить только в Turso.
+      Если этой среде нет доступа к <code>*.turso.io</code> (сеть/фаервол), форум не сможет работать
+      ни с какой базой: локальная отключена, облачная недоступна.
+    </p>
+    <p class="small muted">
+      Временно разрешить локальный файл можно так: <code>ALLOW_LOCAL_FALLBACK=1</code> в <code>.env</code>
+      (не рекомендуется — данные могут не сохраниться).
+    </p>
+  </div>
+</div>
+</body>
+</html>

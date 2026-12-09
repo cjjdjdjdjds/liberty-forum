@@ -16,7 +16,16 @@ let client;
 export let dbMode = 'remote';
 export let activeUrl = resolvedUrl;
 
+export class DbUnavailableError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'DbUnavailableError';
+    this.code = 'DB_UNAVAILABLE';
+  }
+}
+
 function makeClient(url) {
+  if (!url) return null;
   activeUrl = url;
   dbMode = url.startsWith('file:') ? 'local' : 'turso';
   client = createClient(url.startsWith('file:') ? { url } : { url, authToken: config.token });
@@ -24,15 +33,27 @@ function makeClient(url) {
 }
 
 export function getClient() {
-  if (!client) makeClient(resolvedUrl);
+  if (!client) {
+    makeClient(resolvedUrl);
+    if (!client) throw new DbUnavailableError('База данных не настроена (URL/TOKEN в .env)');
+  }
   return client;
 }
 
-/** Если Turso не отвечает — уходим на локальный файл, чтобы форум не падал. */
+/**
+ * Turso не отвечает. Уходим на локальный файл ТОЛЬКО если это явно разрешено
+ * (ALLOW_LOCAL_FALLBACK=1), иначе честно говорим, что база недоступна.
+ */
 async function switchToLocal(err) {
   if (!tursoConfigured || dbMode === 'local') throw err;
+  const allowed = useLocalFallback(String(err.message || ''));
+  if (!allowed) {
+    console.error('[db] Turso недоступен и локальный фолбэк запрещён:', String(err.message).slice(0, 160));
+    throw new DbUnavailableError(
+      'Нет соединения с Turso. Проверьте URL и TOKEN в .env и доступ к *.turso.io из этой среды.',
+    );
+  }
   console.warn('[db] Turso недоступен, переключаюсь на локальную базу:', String(err.message).slice(0, 120));
-  useLocalFallback(String(err.message || ''));
   client = null;
   makeClient(localDbUrl);
   readyPromise = init();
@@ -140,8 +161,11 @@ function backupLocalDb(url) {
 }
 
 async function init() {
-  // Проверяем доступность базы. Если Turso указан, но недоступен из этой среды —
-  // сразу уходим на локальный файл, чтобы не сыпать ошибками на каждый запрос.
+  if (!resolvedUrl) {
+    console.warn('[db] База не настроена: локальная отключена, Turso не указан.');
+    return;
+  }
+  // Проверяем доступность базы.
   try {
     await getClient().execute('SELECT 1');
   } catch (err) {
