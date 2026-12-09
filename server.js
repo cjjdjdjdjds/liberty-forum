@@ -150,6 +150,16 @@ app.get('/health', async (req, res) => {
       info.dbReady = true;
       info.ok = dbState.ready;
       if (!dbState.ready) info.error = dbState.initError;
+      // самочувствие данных: темы/посты с несуществующим автором
+      try {
+        const rows = await all(
+          `SELECT
+             (SELECT COUNT(*) FROM topics t LEFT JOIN users u ON u.id = t.author_id WHERE u.id IS NULL) +
+             (SELECT COUNT(*) FROM posts p LEFT JOIN users u ON u.id = p.author_id WHERE u.id IS NULL) AS broken`,
+        );
+        info.brokenAuthors = Number(rows?.[0]?.broken || 0);
+        if (info.brokenAuthors > 0) info.hint = 'запустите: npm run repair';
+      } catch {}
     } catch (e) {
       info.dbReady = false;
       info.error = e.code === 'DB_UNAVAILABLE' ? dbState.initError || 'not-configured' : String(e.message).slice(0, 160);

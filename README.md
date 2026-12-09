@@ -153,6 +153,29 @@ PORT=3000
 **Никогда** не удаляйте базу на живой копии — для эксперимента используйте
 отдельную папку проекта.
 
+## 🐞 Исправленный баг: 409 при создании темы
+
+`loadUser()` выбирал `SELECT s.*, u.*` — в результате получалось **два столбца `id`**,
+и libSQL возвращал первый: `user.id` становился **id сессии**. Дальше тема создавалась
+с `author_id = id сессии` → `FOREIGN KEY constraint failed` (и 409 у всех, у кого
+id сессии ≠ id пользователя). Вместе с `id` так же перетирались `created_at`, `ip`,
+`user_agent`.
+
+Исправлено: в `src/auth.js` выбирается только пользователь —
+
+```sql
+SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+ WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+```
+
+Плюс:
+
+- `npm run repair` — находит темы/посты, записанные с `author_id` от сессии, и
+  восстанавливает автора (dry-run; `npm run repair -- --apply` — применить);
+- `npm test` — регресс-тесты (в т.ч. проверка, что `loadUser` не выбирает `s.*`);
+- `/health` показывает поле `brokenAuthors` (должно быть `0`);
+- в `loadUser` стоит страховка `user.id = Number(row.id)`.
+
 ## Если что-то сломалось
 
 - **«SQLITE_CONSTRAINT_FOREIGNKEY»** раньше возникал, когда база пересоздавалась под

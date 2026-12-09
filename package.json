@@ -9,7 +9,10 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node src/seed.js",
-    "health": "node -e \"fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>r.json()).then(j=>{console.log(JSON.stringify(j,null,2));process.exit(j.dbReady?0:1)})\""
+    "health": "node -e \"fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>r.json()).then(j=>{console.log(JSON.stringify(j,null,2));process.exit(j.dbReady?0:1)})\"",
+    "repair": "node src/repair.js",
+    "db:check": "node src/repair.js",
+    "test": "node tests/regression.test.js"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0",
